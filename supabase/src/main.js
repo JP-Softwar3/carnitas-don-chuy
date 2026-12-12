@@ -1,0 +1,309 @@
+// ---------- Ajustes del negocio ----------
+const DEFAULTS = {
+  shop_name: 'Carnitas y Chicharrones Don Chuy', tagline: 'Carnitas y chicharrones, recién hechos.',
+  phone: '6311941925', whatsapp: '6311941925', whatsapp_cc: '52', address: 'Nogales, Sonora',
+  maps_url: 'https://maps.app.goo.gl/sVyjJU7hbEEbaHaX6', maps_coords: '31.262444, -110.9465035',
+  open: '07:00', close: '19:00', days: '0,1,2,3,4,5,6', accepting: '1', delivery: '1',
+  delivery_fee: '', min_delivery: '0', eta_pickup: '15 a 20 min', eta_delivery: '30 a 45 min', hero_image: '',
+};
+// Lo que nunca sale hacia el cliente
+const PRIVATE = new Set(['whatsapp_cc']);
+async function settings() {
+  const s = { ...DEFAULTS };
+  for (const r of await sql`select k, v from settings`) s[r.k] = r.v;
+  return s;
+}
+const digits = (v) => String(v ?? '').replace(/\D+/g, '').slice(0, 15);
+const waNum = (n, cc) => { const d = digits(n); return d ? (d.length === 10 ? (cc || '52') + d : d) : null; };
+const money = (n) => Math.round(Number(n) * 100) / 100;
+const hm = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
+
+/** ¿Está abierto ahora? (horario y días de Ajustes, hora de Hermosillo) */
+function openNow(s) {
+  const p = wall();
+  const days = String(s.days || '').split(',').filter(Boolean).map(Number);
+  const o = hm(s.open), c = hm(s.close), n = nowMin();
+  return days.includes(DOW[p.weekday]) && o !== null && c !== null && n >= o && n < c;
+}
+
+// ---------- Menú ----------
+const productJson = (p) => ({
+  id: p.id, name: p.name, description: p.description, price: Number(p.price), unit: p.unit, category: p.category,
+  photo: p.photo || null, available: p.available, sort: p.sort,
+});
+const products = async (all) => (await (all
+  ? sql`select * from products order by sort, id`
+  : sql`select * from products where available order by sort, id`)).map(productJson);
+
+/** Datos públicos para la página de clientes. */
+async function bootMenu() {
+  const s = await settings();
+  const pub = Object.fromEntries(Object.entries(s).filter(([k]) => !PRIVATE.has(k)));
+  return { ok: true, settings: { ...pub, whatsapp: waNum(s.whatsapp, s.whatsapp_cc) || '' }, products: await products(false), open: openNow(s), today: today() };
+}
+
+// ---------- Pedidos ----------
+const STATUSES = ['nuevo', 'preparando', 'listo', 'en_camino', 'entregado', 'cancelado'];
+const orderJson = (o, admin = false) => ({
+  id: admin ? o.id : undefined, code: o.code, name: o.name, phone: admin ? o.phone : undefined,
+  kind: o.kind, address: o.address, address_ref: o.address_ref, location: admin ? o.location : undefined, notes: o.notes,
+  items: o.items, subtotal: Number(o.subtotal), delivery_fee: o.delivery_fee === null ? null : Number(o.delivery_fee), total: Number(o.total),
+  status: o.status, created_at: new Date(o.created_at).toISOString(), updated_at: new Date(o.updated_at).toISOString(),
+});
+function newCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => abc[b % abc.length]).join('');
+}
+
+async function placeOrder(body) {
+  if (body.empresa) throw err('No se pudo enviar el pedido.', 400); // trampa para robots
+  const s = await settings();
+  if (s.accepting !== '1') throw err('Por ahora no estamos recibiendo pedidos en línea. Llámanos, por favor.', 422);
+  if (!openNow(s)) throw err('Estamos cerrados en este momento. Haz tu pedido en nuestro horario.', 422);
+  const kind = body.kind === 'domicilio' ? 'domicilio' : 'recoger';
+  if (kind === 'domicilio' && s.delivery !== '1') throw err('Por ahora no tenemos servicio a domicilio. Puedes pasar a recogerlo.', 422);
+  const name = String(body.name || '').trim().slice(0, 80);
+  const phone = digits(body.phone);
+  if (name.length < 2) throw err('Escribe tu nombre.', 422);
+  if (phone.length < 10) throw err('Escribe un teléfono válido (mínimo 10 dígitos).', 422);
+  const address = String(body.address || '').trim().slice(0, 200);
+  const ref = String(body.address_ref || '').trim().slice(0, 200);
+  if (kind === 'domicilio' && address.length < 6) throw err('Escribe tu dirección completa (calle, número y colonia).', 422);
+  const location = /^-?\d{1,2}\.\d+,-?\d{1,3}\.\d+$/.test(String(body.location || '')) ? String(body.location) : '';
+
+  // Los precios siempre salen del menú guardado (nunca del teléfono)
+  const menu = new Map((await sql`select * from products where available`).map((p) => [p.id, p]));
+  const items = [];
+  for (const it of Array.isArray(body.items) ? body.items : []) {
+    const p = menu.get(Number(it.id));
+    const qty = Math.floor(Number(it.qty));
+    if (!p || !(qty >= 1 && qty <= 50)) continue;
+    items.push({ id: p.id, name: p.name, unit: p.unit, price: Number(p.price), qty, total: money(Number(p.price) * qty) });
+  }
+  if (!items.length) throw err('Tu pedido está vacío o algo ya no está disponible. Revisa el menú.', 422);
+  const subtotal = money(items.reduce((t, x) => t + x.total, 0));
+  if (kind === 'domicilio' && +s.min_delivery > 0 && subtotal < +s.min_delivery) throw err(`El pedido mínimo a domicilio es de $${+s.min_delivery}.`, 422);
+  const fee = kind === 'domicilio' && s.delivery_fee !== '' ? money(+s.delivery_fee) : kind === 'domicilio' ? null : 0;
+  const total = money(subtotal + (fee || 0));
+  const [{ n }] = await sql`select count(*)::int as n from orders where phone = ${phone} and status in ('nuevo','preparando','listo','en_camino') and created_at > now() - interval '12 hours'`;
+  if (n >= 3) throw err('Ya tienes pedidos en curso con este teléfono. Si necesitas algo más, llámanos.', 422);
+
+  let row;
+  for (let i = 0; i < 5 && !row; i++) {
+    [row] = await sql`insert into orders (code, name, phone, kind, address, address_ref, location, notes, items, subtotal, delivery_fee, total)
+      values (${newCode()}, ${name}, ${phone}, ${kind}, ${kind === 'domicilio' ? address : ''}, ${kind === 'domicilio' ? ref : ''}, ${kind === 'domicilio' ? location : ''},
+        ${String(body.notes || '').trim().slice(0, 300)}, ${sql.json(items)}, ${subtotal}, ${fee}, ${total})
+      on conflict (code) do nothing returning *`;
+  }
+  if (!row) throw err('No se pudo guardar el pedido. Intenta de nuevo.', 500);
+  const o = orderJson(row);
+  const lines = items.map((x) => `${x.qty} ${x.name}`).join(', ');
+  return {
+    res: { ok: true, order: o, eta: kind === 'domicilio' ? s.eta_delivery : s.eta_pickup },
+    push: { title: kind === 'domicilio' ? 'Nuevo pedido · A domicilio' : 'Nuevo pedido · Para recoger', body: `${name} · $${total}${fee === null ? ' + envío' : ''} · ${lines}`.slice(0, 180), tag: 'pedido-' + row.id, url: './admin' },
+  };
+}
+
+// ---------- Fotos (Supabase Storage, carpeta pública "menu") ----------
+async function ensureBucket() {
+  await fetch(`${SB_URL}/storage/v1/bucket`, {
+    method: 'POST', headers: { Authorization: `Bearer ${SB_KEY}`, apikey: SB_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: BUCKET, name: BUCKET, public: true, file_size_limit: 3 * 1024 * 1024, allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'] }),
+  }).catch(() => {});
+}
+/** Guarda una foto (data URL de la app, ya recortada en cuadro) y regresa su dirección pública. */
+async function savePhoto(dataUrl, prefix) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) throw err('La foto no es válida. Elige otra imagen.', 422);
+  const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  if (bytes.length > 3 * 1024 * 1024) throw err('La foto es muy pesada (máximo 3 MB).', 422);
+  const path = `${prefix}-${Date.now().toString(36)}.${m[1].split('/')[1].replace('jpeg', 'jpg')}`;
+  const up = (u) => fetch(`${SB_URL}/storage/v1/object/${BUCKET}/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${SB_KEY}`, apikey: SB_KEY, 'Content-Type': m[1], 'x-upsert': 'true', 'cache-control': '31536000' }, body: u });
+  let r = await up(bytes);
+  if (r.status === 404 || r.status === 400) { await ensureBucket(); r = await up(bytes); }
+  if (!r.ok) { console.error('storage', r.status, await r.text().catch(() => '')); throw err('No se pudo guardar la foto. Intenta de nuevo.', 500); }
+  return `${SB_URL}/storage/v1/object/public/${BUCKET}/${path}`;
+}
+async function removePhoto(url) {
+  const m = new RegExp(`/storage/v1/object/public/${BUCKET}/(.+)$`).exec(String(url || ''));
+  if (!m) return;
+  await fetch(`${SB_URL}/storage/v1/object/${BUCKET}/${m[1]}`, { method: 'DELETE', headers: { Authorization: `Bearer ${SB_KEY}`, apikey: SB_KEY } }).catch(() => {});
+}
+
+// ---------- Panel ----------
+/** Pedidos que esperan (los más viejos arriba). Los entregados y cancelados se van al archivo. */
+async function adminOrders() {
+  const active = await sql`select * from orders where status in ('nuevo','preparando','listo','en_camino') order by created_at asc limit 200`;
+  const [{ m }] = await sql`select coalesce(max(id), 0)::int as m from orders`;
+  return { active: active.map((o) => orderJson(o, true)), last_id: m };
+}
+/** Archivo de un día (hora de Hermosillo): pedidos entregados y cancelados, con lo vendido. */
+async function archive(day) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) ? day : today();
+  const list = await sql`select * from orders where status in ('entregado','cancelado')
+    and (updated_at at time zone ${TZ})::date = ${d}::date order by updated_at desc limit 500`;
+  const done = list.filter((o) => o.status === 'entregado');
+  const byItem = new Map();
+  for (const o of done) for (const it of o.items) {
+    const x = byItem.get(it.name) || { name: it.name, unit: it.unit || '', qty: 0, total: 0 };
+    x.qty += it.qty; x.total = money(x.total + it.total);
+    byItem.set(it.name, x);
+  }
+  // Días con movimiento (para moverse entre fechas)
+  const days = (await sql`select distinct (updated_at at time zone ${TZ})::date::text as d from orders
+    where status in ('entregado','cancelado') order by d desc limit 120`).map((r) => r.d);
+  return {
+    ok: true, day: d, today: today(), days, orders: list.map((o) => orderJson(o, true)),
+    summary: {
+      delivered: done.length, cancelled: list.length - done.length,
+      sales: money(done.reduce((t, o) => t + Number(o.total), 0)),
+      delivery: money(done.reduce((t, o) => t + Number(o.delivery_fee || 0), 0)),
+      items: [...byItem.values()].sort((a, b) => b.total - a.total),
+    },
+  };
+}
+async function adminRoute(method, path, body, q, me) {
+  if (method === 'GET' && path === 'admin/orders') return { ok: true, ...(await adminOrders()) };
+  if (method === 'GET' && path === 'admin/archive') return archive(q.get('day'));
+  let m = path.match(/^admin\/orders\/(\d+)\/status$/);
+  if (method === 'POST' && m) {
+    const st = String(body.status || '');
+    if (!STATUSES.includes(st)) throw err('Estado no válido.', 422);
+    const [o] = await sql`update orders set status = ${st}, updated_at = now() where id = ${+m[1]} returning *`;
+    if (!o) throw err('Ese pedido ya no existe.', 404);
+    return { ok: true, order: orderJson(o, true) };
+  }
+  if (method === 'POST' && path === 'admin/products') {
+    const id = +body.id || 0;
+    const name = String(body.name || '').trim().slice(0, 60);
+    const price = money(body.price);
+    if (!name) throw err('Escribe el nombre del producto.', 422);
+    if (!(price >= 0 && price <= 100000)) throw err('Escribe un precio válido.', 422);
+    const cur = id ? (await sql`select * from products where id = ${id}`)[0] : null;
+    if (id && !cur) throw err('Ese producto ya no existe.', 404);
+    let photo = cur?.photo || null;
+    if (body.photo) { const url = await savePhoto(body.photo, 'p'); if (photo) await removePhoto(photo); photo = url; }
+    else if (body.remove_photo && photo) { await removePhoto(photo); photo = null; }
+    const row = {
+      name, description: String(body.description || '').trim().slice(0, 200), price, unit: String(body.unit || '').trim().slice(0, 30),
+      category: String(body.category || '').trim().slice(0, 30), photo, available: body.available !== false,
+    };
+    const [p] = id
+      ? await sql`update products set ${sql(row)} where id = ${id} returning *`
+      : await sql`insert into products ${sql({ ...row, sort: (await sql`select coalesce(max(sort), 0) + 1 as s from products`)[0].s })} returning *`;
+    return { ok: true, product: productJson(p) };
+  }
+  m = path.match(/^admin\/products\/(\d+)\/(delete|available)$/);
+  if (method === 'POST' && m) {
+    const [p] = await sql`select * from products where id = ${+m[1]}`;
+    if (!p) throw err('Ese producto ya no existe.', 404);
+    if (m[2] === 'delete') { await sql`delete from products where id = ${p.id}`; await removePhoto(p.photo); return { ok: true }; }
+    const [u] = await sql`update products set available = ${!!body.available} where id = ${p.id} returning *`;
+    return { ok: true, product: productJson(u) };
+  }
+  if (method === 'POST' && path === 'admin/products/order') {
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean);
+    for (let i = 0; i < ids.length; i++) await sql`update products set sort = ${i + 1} where id = ${ids[i]}`;
+    return { ok: true };
+  }
+  if (method === 'POST' && path === 'admin/settings') {
+    const s = await settings();
+    const v = {};
+    const str = (k, max = 200) => { if (body[k] !== undefined) v[k] = String(body[k] ?? '').trim().slice(0, max); };
+    ['shop_name', 'tagline', 'address', 'eta_pickup', 'eta_delivery'].forEach((k) => str(k, k === 'address' ? 200 : 120));
+    if (body.phone !== undefined) v.phone = digits(body.phone);
+    if (body.whatsapp !== undefined) v.whatsapp = digits(body.whatsapp);
+    if (body.maps_url !== undefined) v.maps_url = /^https?:\/\//i.test(String(body.maps_url)) ? String(body.maps_url).slice(0, 300) : '';
+    if (body.maps_coords !== undefined) v.maps_coords = /^-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/.test(String(body.maps_coords).trim()) ? String(body.maps_coords).trim() : '';
+    if (hm(body.open) !== null) v.open = body.open;
+    if (hm(body.close) !== null) v.close = body.close;
+    if (Array.isArray(body.days)) { if (!body.days.length) throw err('Elige al menos un día que abra.', 422); v.days = body.days.map(Number).filter((d) => d >= 0 && d <= 6).join(','); }
+    if ((v.close ?? s.close) <= (v.open ?? s.open)) throw err('La hora de cierre debe ser después de la apertura.', 422);
+    ['accepting', 'delivery'].forEach((k) => { if (body[k] !== undefined) v[k] = body[k] ? '1' : '0'; });
+    if (body.delivery_fee !== undefined) v.delivery_fee = String(body.delivery_fee).trim() === '' ? '' : String(Math.max(0, money(body.delivery_fee)));
+    if (body.min_delivery !== undefined) v.min_delivery = String(Math.max(0, money(body.min_delivery) || 0));
+    if (!String(v.shop_name ?? s.shop_name).trim()) throw err('Escribe el nombre del negocio.', 422);
+    for (const [k, val] of Object.entries(v)) await sql`insert into settings (k, v) values (${k}, ${val}) on conflict (k) do update set v = excluded.v`;
+    return { ok: true, settings: await settings() };
+  }
+  if (method === 'POST' && path === 'admin/hero') {
+    const s = await settings();
+    let url = '';
+    if (body.photo) url = await savePhoto(body.photo, 'portada');
+    else if (!body.remove) throw err('No se recibió ninguna imagen.', 422);
+    if (s.hero_image) await removePhoto(s.hero_image);
+    await sql`insert into settings (k, v) values ('hero_image', ${url}) on conflict (k) do update set v = excluded.v`;
+    return { ok: true, settings: await settings() };
+  }
+  throw err('No encontrado', 404);
+}
+
+// ---------- Rutas ----------
+async function route(req, method, path, q, body) {
+  if (path.startsWith('auth/')) return authRoute(path, method, body);
+  if (method === 'GET' && path === 'boot/menu') return bootMenu();
+  if (method === 'POST' && path === 'order') {
+    const { res, push } = await placeOrder(body);
+    const p = pushAll(push).catch((e) => console.error('push', e));
+    const rt = globalThis.EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(p); else await p;
+    return res;
+  }
+  if (method === 'GET' && path === 'order') {
+    const [o] = await sql`select * from orders where code = ${String(q.get('c') || '').toUpperCase()}`;
+    if (!o) throw err('No encontramos ese pedido.', 404);
+    return { ok: true, order: orderJson(o) };
+  }
+  if (method === 'GET' && path === 'orders') {
+    const phone = digits(q.get('phone'));
+    if (phone.length < 10) throw err('Escribe tu número de celular (mínimo 10 dígitos).', 422);
+    const list = await sql`select * from orders where right(phone, 10) = ${phone.slice(-10)} and created_at > now() - interval '24 hours' order by created_at desc limit 10`;
+    return { ok: true, orders: list.map((o) => orderJson(o)) };
+  }
+  if (method === 'GET' && path === 'cliente') {
+    const phone = digits(q.get('phone'));
+    if (phone.length < 10) return { ok: true, name: null };
+    const [o] = await sql`select name, address, address_ref from orders where right(phone, 10) = ${phone.slice(-10)} order by created_at desc limit 1`;
+    return { ok: true, name: o?.name || null, address: o?.address || '', address_ref: o?.address_ref || '' };
+  }
+  let m = path.match(/^order\/([A-Za-z0-9]+)\/cancel$/);
+  if (method === 'POST' && m) {
+    const [o] = await sql`update orders set status = 'cancelado', updated_at = now() where code = ${m[1].toUpperCase()} and status = 'nuevo' returning *`;
+    if (!o) throw err('Tu pedido ya se está preparando y no se puede cancelar en línea. Llámanos, por favor.', 422);
+    await pushAll({ title: 'Pedido cancelado', body: `${o.name} · $${Number(o.total)} · lo canceló el cliente`, tag: 'pedido-' + o.id, url: './admin' }).catch(() => {});
+    return { ok: true, order: orderJson(o) };
+  }
+  // ----- Panel: sólo con sesión de administrador -----
+  if (path === 'boot/panel' || path.startsWith('admin/')) {
+    const me = await requireAdmin(req);
+    if (path.startsWith('admin/push/')) return pushRoute(path, body, me);
+    if (path === 'boot/panel') {
+      const s = await settings();
+      return { ok: true, user: me.name || me.username, settings: s, products: await products(true), open: openNow(s), today: today(), ...(await adminOrders()) };
+    }
+    return adminRoute(method, path, body, q, me);
+  }
+  throw err('No encontrado', 404);
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info, x-user-token',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const url = new URL(req.url);
+  const path = (url.pathname.split('/don-chuy/')[1] || '').replace(/\/+$/, '');
+  const method = req.method.toUpperCase();
+  try {
+    const body = method === 'POST' ? await req.json().catch(() => ({})) : {};
+    return json(await route(req, method, path, url.searchParams, body));
+  } catch (e) {
+    const status = e?.status;
+    if (!status) console.error(e);
+    return json({ ok: false, error: status ? e.message : 'Ocurrió un error. Intenta de nuevo.' }, status || 500);
+  }
+});

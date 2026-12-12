@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <script>(function(){var t=setTimeout(function(){if(window.SB_READY)return;var m=[];if(!window.SB)m.push('los archivos de la app');else if(window.SB_NET)m.push(window.SB_NET);else if(!window.MENU_BOOT&&!window.PANEL_BOOT)m.push('los datos del servidor (Supabase)');else if(!window.UI)m.push('los scripts de la app');else m.push('todas las partes de la página');var d=document.createElement('div');d.id='sbStuck';d.setAttribute('style','position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:24px;background:#fff;font:15px/1.5 system-ui,sans-serif;color:#18181b;text-align:center');d.innerHTML='<div style="max-width:340px"><b style="display:block;font-size:20px;margin-bottom:8px">La página no terminó de abrir</b><p style="margin:0 0 6px;color:#52525b">No llegaron '+m.join(', ')+'.</p><p style="margin:0 0 18px;color:#52525b">Revisa tu señal e inténtalo de nuevo.</p><button type="button" onclick="location.reload()" style="width:100%;height:48px;border:0;border-radius:12px;background:#18181b;color:#fff;font:600 15px system-ui,sans-serif">Intentar de nuevo</button></div>';(document.body||document.documentElement).appendChild(d);},12000);window.SB_DONE=function(){window.SB_READY=1;clearTimeout(t);var s=document.getElementById('sbStuck');if(s)s.remove();};})();</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Carnitas y Chicharrones Don Chuy · Pedidos</title>
+  <meta name="description" content="Haz tu pedido de carnitas y chicharrones Don Chuy en Nogales, Sonora: para recoger o a domicilio.">
+  <link rel="icon" href="assets/img/favicon.png" type="image/png">
+  <!-- App instalable (Android e iPhone) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="sw" content="sw.js">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Don Chuy">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=1797061180">
+  <link rel="preconnect" href="https://PENDIENTE.supabase.co" crossorigin>
+  <link rel="preload" as="script" href="assets/js/common.js?v=1797061140">
+  <link rel="preload" as="script" href="assets/js/pedido.js?v=1797061483">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="assets/css/app.css?v=1796358129">
+  <script>window.SB_CONFIG = {"url":"https://PENDIENTE.supabase.co","key":"PENDIENTE"}; window.SB_KIND = 'menu';</script>
+  <script src="assets/js/sb.js?v=1797061321"></script>
+</head>
+<body data-base="." class="page-white dc">
+<main class="capp" id="capp"></main>
+<a class="wa-fab" id="waFab" href="#" target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp" hidden></a>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script>SB.start('menu', ["assets/js/common.js?v=1797061140","assets/js/pedido.js?v=1797061483"]);</script>
+</body>
+</html>

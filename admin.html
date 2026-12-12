@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <script>(function(){var t=setTimeout(function(){if(window.SB_READY)return;var m=[];if(!window.SB)m.push('los archivos de la app');else if(window.SB_NET)m.push(window.SB_NET);else if(!window.MENU_BOOT&&!window.PANEL_BOOT)m.push('los datos del servidor (Supabase)');else if(!window.UI)m.push('los scripts de la app');else m.push('todas las partes de la página');var d=document.createElement('div');d.id='sbStuck';d.setAttribute('style','position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:24px;background:#fff;font:15px/1.5 system-ui,sans-serif;color:#18181b;text-align:center');d.innerHTML='<div style="max-width:340px"><b style="display:block;font-size:20px;margin-bottom:8px">La página no terminó de abrir</b><p style="margin:0 0 6px;color:#52525b">No llegaron '+m.join(', ')+'.</p><p style="margin:0 0 18px;color:#52525b">Revisa tu señal e inténtalo de nuevo.</p><button type="button" onclick="location.reload()" style="width:100%;height:48px;border:0;border-radius:12px;background:#18181b;color:#fff;font:600 15px system-ui,sans-serif">Intentar de nuevo</button></div>';(document.body||document.documentElement).appendChild(d);},12000);window.SB_DONE=function(){window.SB_READY=1;clearTimeout(t);var s=document.getElementById('sbStuck');if(s)s.remove();};})();</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Panel · Carnitas Don Chuy</title>
+  <link rel="icon" href="assets/img/favicon.png" type="image/png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="sw" content="sw.js">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Don Chuy">
+  <meta name="robots" content="noindex">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=1797061180">
+  <link rel="preconnect" href="https://PENDIENTE.supabase.co" crossorigin>
+  <link rel="preload" as="script" href="assets/js/common.js?v=1797061140">
+  <link rel="preload" as="script" href="assets/vendor/qrcode.js?v=1794876910">
+  <link rel="preload" as="script" href="assets/js/panel.js?v=1797061661">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="assets/css/app.css?v=1796358129">
+  <script>window.SB_CONFIG = {"url":"https://PENDIENTE.supabase.co","key":"PENDIENTE"}; window.SB_KIND = 'panel';</script>
+  <script src="assets/js/sb.js?v=1797061321"></script>
+</head>
+<body data-base="." class="dc">
+<main class="app">
+
+  <!-- Pedidos: sólo los que esperan, el más viejo arriba -->
+  <section class="section" data-section="orders">
+    <header class="dash-head">
+      <img class="brand-mark" src="assets/img/logo.png" alt="">
+      <div class="t"><b id="shopName">&nbsp;</b><small id="homeDate">&nbsp;</small></div>
+    </header>
+    <div class="orders-head">
+      <span class="shop-state" id="shopState"></span>
+      <small id="ordersCount"></small>
+    </div>
+    <div class="olist" id="ordersList"></div>
+  </section>
+
+  <!-- Menú -->
+  <section class="section" data-section="menu" hidden>
+    <div class="sec-title"><div><h1>Menú</h1><p>Lo que ven tus clientes al pedir</p></div>
+      <button class="btn btn-primary" type="button" data-newp><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg> Agregar</button></div>
+    <div class="plist" id="menuList"></div>
+  </section>
+
+  <!-- Producto (pantalla completa) -->
+  <section class="section appt-page" data-section="product" hidden>
+    <div class="sec-title" id="prodHead"></div>
+    <div id="prodBody"></div>
+  </section>
+
+  <!-- Archivo: lo entregado por día -->
+  <section class="section" data-section="archive" hidden>
+    <div class="sec-title"><div><h1>Archivo</h1><p>Pedidos entregados y lo que se vendió</p></div></div>
+    <div class="arch-day" id="archDay"></div>
+    <div id="archiveBody"></div>
+  </section>
+
+  <!-- Ajustes -->
+  <section class="section" data-section="settings" hidden>
+    <div class="sec-title"><div><h1>Ajustes</h1><p>Pedidos, horario y datos del negocio</p></div></div>
+    <div id="settingsBody"></div>
+  </section>
+</main>
+
+<nav class="bottom-nav four" aria-label="Secciones">
+  <div class="pg" id="nav">
+    <button class="nav-item on" type="button" data-nav="orders"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Pedidos<span class="nav-badge" id="navBadge" hidden></span></button>
+    <button class="nav-item" type="button" data-nav="menu"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 3 2h2Zm0 0v7"/></svg>Menú</button>
+    <button class="nav-item" type="button" data-nav="archive"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>Archivo</button>
+    <button class="nav-item" type="button" data-nav="settings"><svg class="ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Ajustes</button>
+  </div>
+</nav>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script>SB.start('panel', ["assets/js/common.js?v=1797061140","assets/vendor/qrcode.js?v=1794876910","assets/js/panel.js?v=1797061661"]);</script>
+</body>
+</html>

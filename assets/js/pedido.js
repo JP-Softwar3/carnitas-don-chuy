@@ -1,0 +1,647 @@
+/* Carnitas Don Chuy · página del cliente (hecha para celular).
+   Inicio con el menú → pedido en pocos pasos: 1 qué quieres · 2 recoger o a domicilio ·
+   (3 dirección, sólo a domicilio) · 4 tus datos → pedido recibido → seguimiento del pedido. */
+(() => {
+  'use strict';
+  const { icon, api, esc, toast, label12, toMin } = UI;
+  const B = window.MENU_BOOT;
+  let S = B.settings;
+  let P = B.products;
+  let isOpen = !!B.open;
+  // Mientras una pantalla sale deslizándose sigue en la página: las búsquedas la ignoran
+  let curEl = null;
+  const live = (x) => !x.closest('.leaving');
+  const $ = (s, r) => [...(r || curEl || document).querySelectorAll(s)].find(live) || null;
+  const $$ = (s, r) => [...(r || curEl || document).querySelectorAll(s)].filter(live);
+  const root = document.getElementById('capp');
+  if (!root) return;
+
+  const STORE_ME = 'donchuy.cliente';
+  const STORE_ORDERS = 'donchuy.pedidos';
+  const STORE_NAV = 'donchuy.nav';
+  const STORE_TIP = 'donchuy.tip';
+  const safe = (fn) => { try { fn(); } catch { /* sin almacenamiento */ } };
+  const readJSON = (k, d, st = localStorage) => { try { return JSON.parse(st.getItem(k)) ?? d; } catch { return d; } };
+  const saveJSON = (k, v, st = localStorage) => safe(() => st.setItem(k, JSON.stringify(v)));
+  const digits = (s) => String(s || '').replace(/\D/g, '');
+  const phoneFmt = (p) => { p = digits(p); return p.length === 10 ? `${p.slice(0, 3)} ${p.slice(3, 6)} ${p.slice(6)}` : p; };
+  const money = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const timeOf = (iso) => { try { return new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/Hermosillo' }).replace(/\s?([ap])\.?\s?m\.?/i, ' $1m'); } catch { return ''; } };
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const DIAS_C = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.47-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.07c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.18-1.41-.08-.13-.28-.2-.57-.35M12.05 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88a9.82 9.82 0 0 1 6.99 2.9 9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88m8.41-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89a11.82 11.82 0 0 0-3.48-8.41z"/></svg>';
+  const CHK = `<span class="chk">${icon('check', 14)}</span>`;
+  const LOGO = (cls) => `<img class="${cls}" src="${UI.BASE}/assets/img/logo.png" alt="" aria-hidden="true">`;
+  const waHref = (num, text) => `https://wa.me/${num}${text ? '?text=' + encodeURIComponent(text) : ''}`;
+  const coords = () => { const m = String(S.maps_coords || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/); return m ? `${m[1]},${m[2]}` : ''; };
+  const mapEmbed = () => (coords() ? `https://www.google.com/maps?q=${coords()}&z=17&output=embed&hl=es` : `https://www.google.com/maps?q=${encodeURIComponent(`${S.shop_name}, ${S.address}`)}&output=embed&hl=es`);
+  const mapsHref = () => S.maps_url || (coords() ? `https://www.google.com/maps/search/?api=1&query=${coords()}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(S.shop_name + ', ' + S.address)}`);
+  const STATUS = { nuevo: 'Recibido', preparando: 'Preparando', listo: 'Listo para recoger', en_camino: 'En camino', entregado: 'Entregado', cancelado: 'Cancelado' };
+  const ACTIVE = ['nuevo', 'preparando', 'listo', 'en_camino'];
+  const deliveryOn = () => S.delivery === '1';
+  const feeKnown = () => S.delivery_fee !== '' && S.delivery_fee != null;
+  const canOrder = () => isOpen && S.accepting === '1' && P.length > 0;
+
+  const me = readJSON(STORE_ME, {});
+  let od = null;       // pedido en curso
+  let result = null;   // pedido recién enviado
+  let trackCode = null;
+
+  // ---------- Horario ----------
+  const days = () => String(S.days || '').split(',').filter(Boolean).map(Number);
+  function shopState() {
+    if (S.accepting !== '1') return { open: false, text: 'Pedidos en línea en pausa' };
+    const now = new Date(), n = nowMin(), o = toMin(S.open), c = toMin(S.close);
+    const on = (d) => days().includes(d);
+    if (on(now.getDay()) && n >= o && n < c) return { open: true, text: `Abierto · cierra ${label12(c)}` };
+    if (on(now.getDay()) && n < o) return { open: false, text: `Cerrado · abre hoy ${label12(o)}` };
+    for (let i = 1; i <= 7; i++) {
+      const d = (now.getDay() + i) % 7;
+      if (on(d)) return { open: false, text: `Cerrado · abre ${i === 1 ? 'mañana' : 'el ' + DIAS[d].toLowerCase()} ${label12(o)}` };
+    }
+    return { open: false, text: 'Cerrado' };
+  }
+  function hoursSummary() {
+    const ds = days();
+    const range = `${label12(toMin(S.open))} – ${label12(toMin(S.close))}`;
+    if (ds.length === 7) return [['Lunes a domingo', range]];
+    const order = [1, 2, 3, 4, 5, 6, 0], groups = [];
+    for (const d of order) {
+      const v = ds.includes(d) ? range : 'Cerrado';
+      const g = groups[groups.length - 1];
+      if (g && g.v === v) g.to = d; else groups.push({ from: d, to: d, v });
+    }
+    return groups.map((g) => [g.from === g.to ? DIAS_C[g.from] : `${DIAS_C[g.from]} a ${DIAS_C[g.to]}`, g.v]);
+  }
+
+  // ---------- Navegación entre pantallas (se deslizan) ----------
+  const ORDER = { home: 0, lookup: 1, order: 1, track: 2, done: 2 };
+  const HASH = { order: '#pedir', lookup: '#consultar', done: '#listo' };
+  let cur = null;
+  function remember() {
+    saveJSON(STORE_NAV, { s: cur, code: trackCode, result, od: od && { ...od } }, sessionStorage);
+  }
+  function go(name, { push = true, back = false, p = null, replace = false, instant = false } = {}) {
+    if (name === 'track' && p?.code) trackCode = p.code;
+    if ((name === 'done' && !result) || (name === 'track' && !trackCode)) name = 'home';
+    if (name === 'order' && !od) newOrder();
+    const dir = !cur || instant ? 0 : back || ORDER[name] < ORDER[cur] ? -1 : 1;
+    cur = name;
+    root.querySelectorAll('.cs.leaving').forEach((x) => x.remove());
+    const old = root.querySelector('.cs');
+    if (old) UI.slideOut(old, dir, { done: () => old.remove() });
+    document.body.dataset.s = name;
+    const el = document.createElement('section');
+    el.className = 'cs';
+    root.appendChild(el);
+    curEl = el;
+    ({ home: renderHome, order: renderOrder, done: renderDone, track: renderTrack, lookup: renderLookup })[name](el);
+    window.scrollTo(0, 0);
+    UI.slideIn(el, dir);
+    remember();
+    syncFab();
+    if (push) {
+      const hash = name === 'track' ? '#pedido=' + trackCode : HASH[name];
+      safe(() => history[replace ? 'replaceState' : 'pushState']({ s: name, p: name === 'track' ? { code: trackCode } : null }, '', hash || location.href.split('#')[0]));
+    }
+  }
+  addEventListener('popstate', (e) => go(e.state?.s || 'home', { push: false, back: true, p: e.state?.p }));
+  function goBack() {
+    if (history.state?.s && history.state.s !== 'home' && history.length > 1 && cur !== 'done') history.back();
+    else go('home', { back: true });
+  }
+  function syncFab() {
+    const fab = document.getElementById('waFab');
+    if (!fab) return;
+    fab.hidden = !S.whatsapp || cur !== 'home';
+    if (S.whatsapp) { fab.href = waHref(S.whatsapp, `Hola, quiero hacer un pedido en ${S.shop_name}.`); fab.innerHTML = WA; }
+  }
+  const topbar = (title, sub, ic) => `<header class="ctop has-back">
+    <button class="icon-btn" type="button" data-back aria-label="${ic === 'x' ? 'Salir' : 'Regresar'}">${icon(ic, 20)}</button>
+    <div class="tt"><b>${esc(title)}</b><small data-sub>${esc(sub)}</small></div></header>`;
+
+  // ---------- Menú ----------
+  const ph = (p, cls = '') => `<span class="mph ${cls}">${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : icon('utensils', 22)}</span>`;
+  const unitTxt = (p) => (p.unit ? ` <small>/ ${esc(p.unit)}</small>` : '');
+  /** El menú agrupado por categoría, en el orden del panel. */
+  function groups(list = P) {
+    const out = [];
+    for (const p of list) {
+      const c = p.category || '';
+      let g = out.find((x) => x.c === c);
+      if (!g) out.push((g = { c, items: [] }));
+      g.items.push(p);
+    }
+    return out;
+  }
+
+  // ---------- Inicio ----------
+  function myOrders() { return readJSON(STORE_ORDERS, []).filter((o) => Date.now() - Date.parse(o.created_at) < 24 * 3600e3); }
+  function renderHome(el) {
+    const st = shopState();
+    const tag = esc(S.tagline || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+    const img = S.hero_image;
+    const tip = !UI.app.standalone() && !readJSON(STORE_TIP, false);
+    el.innerHTML = `
+      <header class="ctop"><div class="brand">${LOGO('brand-logo')}<span class="brand-name">${esc(S.shop_name)}</span></div></header>
+      <div class="hero ${img ? 'has-img' : ''}" ${img ? `style="--img:url('${esc(img)}')"` : ''}>
+        <div class="hero-t"><h1>${tag}</h1>
+          <span class="state ${st.open ? '' : 'off'}"><i></i>${esc(st.text)}</span></div>
+        ${img ? '' : LOGO('hero-logo')}
+      </div>
+      <div id="tracking"></div>
+      <div class="cpad stack">
+        <button class="btn btn-primary btn-xl btn-block" type="button" data-go="order" ${canOrder() ? '' : 'disabled'}>${icon('bag')} Hacer pedido</button>
+        ${canOrder() ? '' : `<p class="closed-note">${S.accepting !== '1' ? 'Por ahora no recibimos pedidos en línea.' : 'Puedes ver el menú; los pedidos se reciben en nuestro horario.'}</p>`}
+        <div class="row2">
+          <button class="btn btn-xl" type="button" data-go="lookup">${icon('receipt')} Mi pedido</button>
+          ${S.phone ? `<a class="btn btn-xl" href="tel:${esc(digits(S.phone))}">${icon('phone')} Llamar</a>` : ''}
+        </div>
+      </div>
+      ${tip ? `<div class="itip"><span class="ic">${icon('smartphone', 18)}</span>
+        <span class="t"><b>Instala la app</b><small>Pide más rápido desde tu pantalla de inicio</small></span>
+        <button class="btn btn-sm" type="button" data-install>Instalar</button>
+        <button class="icon-btn sm" type="button" data-tipx aria-label="Ocultar">${icon('x', 14)}</button></div>` : ''}
+      <section class="csec menu-sec">
+        <div class="csec-h"><h3>Menú</h3>${canOrder() ? '<small>Toca para pedir</small>' : ''}</div>
+        ${P.length ? groups().map((g) => `${g.c ? `<div class="mcat">${esc(g.c)}</div>` : ''}
+          <div class="mlist">${g.items.map((p) => `<button class="mrow" type="button" data-add="${p.id}">${ph(p)}
+            <span class="t"><b>${esc(p.name)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}
+              <span class="pr">${money(p.price)}${unitTxt(p)}</span></span>
+            ${canOrder() ? `<span class="add">${icon('plus', 18)}</span>` : ''}</button>`).join('')}</div>`).join('')
+          : '<p class="empty">Pronto publicaremos nuestro menú.</p>'}
+      </section>
+      <section class="csec cmap">
+        <div class="csec-h"><h3>Cómo llegar</h3>${S.address ? `<small>${esc(S.address)}</small>` : ''}</div>
+        <div class="map-frame"><iframe src="${esc(mapEmbed())}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa de ${esc(S.shop_name)}" allowfullscreen></iframe></div>
+        <a class="btn btn-xl btn-block" href="${esc(mapsHref())}" target="_blank" rel="noopener">${icon('map-pin')} Abrir en Google Maps</a>
+      </section>
+      <footer class="cfoot">
+        <div class="brand">${LOGO('brand-logo')}<span>${esc(S.shop_name)}</span></div>
+        <div class="cf-cols">
+          <div><small>Horario</small>${hoursSummary().map(([d, v]) => `<span><b>${esc(d)}</b>${esc(v)}</span>`).join('')}</div>
+          <div><small>Contacto</small>
+            ${S.phone ? `<a href="tel:${esc(digits(S.phone))}">${icon('phone', 14)} ${esc(phoneFmt(S.phone))}</a>` : ''}
+            ${S.whatsapp ? `<a href="${esc(waHref(S.whatsapp))}" target="_blank" rel="noopener">${icon('message', 14)} WhatsApp</a>` : ''}
+            ${S.address ? `<span>${icon('map-pin', 14)} ${esc(S.address)}</span>` : ''}</div>
+        </div>
+        <div class="cf-links">
+          <button type="button" data-install>${icon('smartphone', 14)} Instalar app</button>
+          <a href="./admin">${icon('lock', 14)} Acceso administrador</a>
+        </div>
+        <a class="cf-copy" href="https://jorge-peraza.github.io/jp/" target="_blank" rel="noopener">© ${new Date().getFullYear()} JP SOFTWARE</a>
+      </footer>`;
+    renderTracking(el);
+  }
+  /** Tarjeta "Tu pedido" en el inicio, con su estado al día. */
+  async function renderTracking(el) {
+    const box = $('#tracking', el);
+    const list = myOrders().filter((o) => ACTIVE.includes(o.status));
+    if (!box || !list.length) return;
+    const paint = () => {
+      const act = myOrders().filter((o) => ACTIVE.includes(o.status));
+      box.innerHTML = act.map((o) => `<button class="upcoming track-card" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 18)}
+        <span class="t"><b>Tu pedido · ${esc(STATUS[o.status])}</b><span>${money(o.total)} · ${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${esc(timeOf(o.created_at))}</span></span>${icon('chevron-right', 16)}</button>`).join('');
+    };
+    paint();
+    for (const o of list) {
+      try { const r = await api('/api/order?c=' + o.code); keepOrder(r.order); } catch { /* sin conexión: se queda lo guardado */ }
+    }
+    if (box.isConnected) paint();
+  }
+  function keepOrder(o) {
+    const list = readJSON(STORE_ORDERS, []).filter((x) => x.code !== o.code && Date.now() - Date.parse(x.created_at) < 24 * 3600e3);
+    list.unshift({ code: o.code, status: o.status, total: o.total, kind: o.kind, created_at: o.created_at });
+    saveJSON(STORE_ORDERS, list.slice(0, 6));
+  }
+
+  // ---------- Pedido en pasos ----------
+  function newOrder(addId) {
+    od = { step: 0, cart: {}, kind: null, address: me.address || '', colonia: me.colonia || '', ref: me.ref || '', location: '', name: me.name || '', phone: me.phone || '', notes: '' };
+    if (addId) od.cart[addId] = 1;
+  }
+  const STEP_NAMES = { menu: 'Tu pedido', entrega: 'Entrega', direccion: 'Dirección', datos: 'Tus datos' };
+  const steps = () => (od.kind === 'domicilio' ? ['menu', 'entrega', 'direccion', 'datos'] : ['menu', 'entrega', 'datos']);
+  const stepName = () => steps()[od.step];
+  const cartItems = () => P.filter((p) => od.cart[p.id] > 0).map((p) => ({ p, qty: od.cart[p.id], total: p.price * od.cart[p.id] }));
+  const subtotal = () => cartItems().reduce((t, x) => t + x.total, 0);
+  const count = () => cartItems().reduce((t, x) => t + x.qty, 0);
+  const fee = () => (od.kind === 'domicilio' ? (feeKnown() ? +S.delivery_fee : null) : 0);
+  const phoneOk = (n) => n >= 10 && n <= 15;
+  const fullAddress = () => [od.address.trim(), od.colonia.trim()].filter(Boolean).join(', ');
+  function okStep(s = stepName()) {
+    if (s === 'menu') return count() > 0;
+    if (s === 'entrega') return od.kind === 'recoger' || (od.kind === 'domicilio' && deliveryOn() && !(+S.min_delivery > 0 && subtotal() < +S.min_delivery));
+    if (s === 'direccion') return od.address.trim().length >= 4 && od.colonia.trim().length >= 2;
+    return od.name.trim().length >= 2 && phoneOk(digits(od.phone).length);
+  }
+
+  function renderOrder(el) {
+    el.classList.add('wz');
+    el.innerHTML = `${topbar('Hacer pedido', '', 'x')}
+      <div class="wz-body" id="stepBody"></div>
+      <div class="wz-foot">
+        <div class="wz-prog" aria-hidden="true"></div>
+        <div class="wz-btns">
+          <button class="btn btn-xl" type="button" data-prev>${icon('chevron-left')} Regresar</button>
+          <button class="btn btn-primary btn-xl" type="button" data-next>Siguiente</button>
+        </div>
+      </div>`;
+    renderStep(0);
+  }
+  function renderStep(dir) {
+    const body = $('#stepBody');
+    if (!body) return;
+    if (od.step >= steps().length) od.step = steps().length - 1;
+    body.querySelectorAll('.wz-in.leaving').forEach((x) => x.remove());
+    const old = body.querySelector('.wz-in');
+    if (old && dir) UI.slideOut(old, dir, { abs: true, done: () => old.remove() });
+    else old?.remove();
+    const inner = document.createElement('div');
+    inner.className = 'wz-in';
+    inner.innerHTML = { menu: stepMenu, entrega: stepKind, direccion: stepAddress, datos: stepData }[stepName()]();
+    body.appendChild(inner);
+    body.scrollTop = 0;
+    UI.slideIn(inner, dir);
+    if (stepName() === 'direccion') bindAddress();
+    if (stepName() === 'datos') bindData();
+    syncBar();
+  }
+  function syncBar() {
+    remember();
+    const st = steps(), n = od.step;
+    $('[data-sub]').textContent = `Paso ${n + 1} de ${st.length} · ${STEP_NAMES[st[n]]}`;
+    $('.wz-prog').innerHTML = st.map((_, i) => `${i ? `<b class="${i <= n ? 'dn' : ''}"><i></i></b>` : ''}<span class="${i < n ? 'dn' : i === n ? 'on' : ''}"></span>`).join('');
+    const next = $('[data-next]');
+    next.disabled = !okStep();
+    const last = n === st.length - 1;
+    next.innerHTML = last ? `${icon('check')} Enviar pedido` : n === 0 && count() ? `Siguiente · ${money(subtotal())}` : `Siguiente ${icon('chevron-right')}`;
+  }
+  function goStep(n) {
+    const dir = n > od.step ? 1 : -1;
+    od.step = n;
+    renderStep(dir);
+  }
+
+  // 1. Qué quieres
+  function stepMenu() {
+    return `<h2>¿Qué se te antoja?</h2><p class="lead">Elige la cantidad de cada cosa.</p>
+      ${groups().map((g) => `${g.c ? `<div class="mcat">${esc(g.c)}</div>` : ''}
+        <div class="qlist">${g.items.map((p) => qrow(p)).join('')}</div>`).join('')}
+      <p class="svc-total" data-cartsum>${cartSum()}</p>`;
+  }
+  const qrow = (p) => {
+    const q = od.cart[p.id] || 0;
+    return `<div class="qrow ${q ? 'on' : ''}" data-q="${p.id}">${ph(p, 'sm')}
+      <span class="t"><b>${esc(p.name)}</b><span class="pr">${money(p.price)}${unitTxt(p)}</span></span>
+      <span class="stepper">
+        <button class="icon-btn sm" type="button" data-dec="${p.id}" aria-label="Quitar uno" ${q ? '' : 'hidden'}>${icon('minus', 16)}</button>
+        <b class="qn" ${q ? '' : 'hidden'}>${q}</b>
+        <button class="icon-btn sm plus" type="button" data-inc="${p.id}" aria-label="Agregar uno">${icon('plus', 16)}</button>
+      </span></div>`;
+  };
+  const cartSum = () => (count() ? `${count()} ${count() === 1 ? 'producto' : 'productos'} · <b>${money(subtotal())}</b>` : 'Toca + para agregar.');
+
+  // 2. Recoger o a domicilio
+  function stepKind() {
+    const minTxt = +S.min_delivery > 0 ? ` · mínimo ${money(S.min_delivery)}` : '';
+    const under = deliveryOn() && +S.min_delivery > 0 && subtotal() < +S.min_delivery;
+    return `<h2>¿Cómo lo quieres?</h2><p class="lead">Elige cómo recibir tu pedido.</p>
+      <div class="opts">
+        <button class="opt kind" type="button" data-kind="recoger" aria-pressed="${od.kind === 'recoger'}"><span class="ph">${icon('store', 22)}</span>
+          <span class="t"><b>Paso a recogerlo</b><small>Listo en ${esc(S.eta_pickup || '15 a 20 min')} · sin costo</small></span>${CHK}</button>
+        <button class="opt kind" type="button" data-kind="domicilio" aria-pressed="${od.kind === 'domicilio'}" ${deliveryOn() ? '' : 'disabled'}><span class="ph">${icon('truck', 22)}</span>
+          <span class="t"><b>A domicilio</b><small>${deliveryOn()
+            ? `Llega en ${esc(S.eta_delivery || '30 a 45 min')} · ${feeKnown() ? (+S.delivery_fee ? `envío ${money(S.delivery_fee)}` : 'envío gratis') : 'envío por confirmar'}${minTxt}`
+            : 'No disponible por ahora'}</small></span>${CHK}</button>
+      </div>
+      ${under ? `<p class="field-note warn" data-minwarn ${od.kind === 'domicilio' ? '' : 'hidden'}>Para envío a domicilio el pedido mínimo es de ${money(S.min_delivery)}. Agrega algo más o pásalo a recoger.</p>` : ''}`;
+  }
+
+  // 3. Dirección (sólo a domicilio)
+  function stepAddress() {
+    return `<h2>¿A dónde lo llevamos?</h2><p class="lead">Escribe tu dirección para el repartidor.</p>
+      <form class="form" id="addrForm" novalidate>
+        <label class="field"><span>Calle y número</span><input name="address" autocomplete="address-line1" maxlength="120" value="${esc(od.address)}" placeholder="Ej. Av. Obregón 1520"></label>
+        <label class="field"><span>Colonia</span><input name="colonia" autocomplete="address-level3" maxlength="80" value="${esc(od.colonia)}" placeholder="Ej. Centro"></label>
+        <label class="field"><span>Referencias <small>(opcional)</small></span><input name="ref" maxlength="160" value="${esc(od.ref)}" placeholder="Ej. casa azul, junto a la tienda"></label>
+        <button class="btn btn-block loc-btn ${od.location ? 'on' : ''}" type="button" data-loc>${icon('navigation', 16)} <span data-loclbl>${od.location ? 'Ubicación agregada' : 'Agregar mi ubicación actual'}</span></button>
+        <p class="field-note">Opcional: ayuda al repartidor a llegar más rápido.</p>
+      </form>`;
+  }
+  function bindAddress() {
+    const f = $('#addrForm');
+    f.addEventListener('input', () => { od.address = f.address.value; od.colonia = f.colonia.value; od.ref = f.ref.value; syncBar(); });
+    f.addEventListener('submit', (e) => e.preventDefault());
+  }
+
+  // 4. Tus datos y resumen
+  function stepData() {
+    const items = cartItems();
+    const f = fee();
+    const [hint, cls] = phoneHint(digits(od.phone).length);
+    return `<h2>Tus datos</h2><p class="lead">Te escribimos por WhatsApp para avisarte de tu pedido.</p>
+      <form class="form" id="dataForm" novalidate>
+        <label class="field"><span>Teléfono (WhatsApp)</span><input name="phone" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="tel-national" maxlength="15" value="${esc(digits(od.phone))}" placeholder="Mínimo 10 dígitos">
+          <small class="hint ${cls}" data-ph>${hint}</small></label>
+        <label class="field"><span>Nombre</span><input name="name" autocomplete="name" maxlength="80" value="${esc(od.name)}" placeholder="Escribe tu nombre">
+          <small class="hint ok" data-known hidden>Te reconocimos por tu número</small></label>
+        <label class="field"><span>Notas <small>(opcional)</small></span><textarea name="notes" maxlength="200" rows="2" placeholder="Ej. sin cebolla, bien doradito">${esc(od.notes)}</textarea></label>
+        <div class="hp" aria-hidden="true"><label>Empresa <input name="empresa" tabindex="-1" autocomplete="off"></label></div>
+      </form>
+      <dl class="sum compact order-sum">
+        <div><dt>Pedido</dt><dd>${items.map((x) => `<span class="ln"><span>${x.qty} × ${esc(x.p.name)}</span><b>${money(x.total)}</b></span>`).join('')}</dd><button class="mini-link" type="button" data-edit="menu">Cambiar</button></div>
+        <div><dt>Entrega</dt><dd>${od.kind === 'domicilio' ? `A domicilio · ${esc(fullAddress())}` : 'Paso a recogerlo'}</dd><button class="mini-link" type="button" data-edit="entrega">Cambiar</button></div>
+        ${od.kind === 'domicilio' ? `<div><dt>Envío</dt><dd>${f === null ? 'Por confirmar' : f ? money(f) : 'Gratis'}</dd></div>` : ''}
+        <div class="tot"><dt>Total</dt><dd>${money(subtotal() + (f || 0))}${f === null ? ' + envío' : ''}</dd></div>
+      </dl>`;
+  }
+  const phoneHint = (n) => (n === 0 ? ['Mínimo 10 dígitos. Si no es de México, agrega la lada de tu país.', '']
+    : n < 10 ? [`Faltan ${10 - n} ${10 - n === 1 ? 'dígito' : 'dígitos'}`, ''] : n <= 15 ? ['Listo', 'ok'] : ['Máximo 15 dígitos', 'err']);
+  function bindData() {
+    const f = $('#dataForm');
+    let lastLook = '', autoName = '';
+    const look = async (p) => {
+      if (p.length < 10 || p === lastLook) return;
+      lastLook = p;
+      try {
+        const r = await api('/api/cliente?phone=' + p);
+        if (r.name && digits(f.phone.value) === p && (!f.name.value.trim() || f.name.value === autoName)) {
+          f.name.value = autoName = r.name;
+          od.name = r.name;
+          $('[data-known]').hidden = false;
+          syncBar();
+        }
+      } catch { /* sin conexión: lo escribe el cliente */ }
+    };
+    f.phone.addEventListener('input', () => { f.phone.value = digits(f.phone.value).slice(0, 15); });
+    f.name.addEventListener('input', () => { $('[data-known]').hidden = true; });
+    f.addEventListener('input', () => {
+      od.name = f.name.value; od.phone = f.phone.value; od.notes = f.notes.value;
+      look(digits(od.phone));
+      const [hint, cls] = phoneHint(digits(od.phone).length);
+      const h = $('[data-ph]');
+      h.textContent = hint;
+      h.className = 'hint ' + cls;
+      syncBar();
+    });
+    f.addEventListener('submit', (e) => { e.preventDefault(); if (okStep()) submit(); });
+    // El teclado nunca se abre solo
+    if (digits(od.phone) && !od.name) look(digits(od.phone));
+  }
+
+  async function submit() {
+    const btn = $('[data-next]');
+    btn.disabled = true;
+    btn.textContent = 'Enviando…';
+    const f = $('#dataForm');
+    try {
+      const r = await api('/api/order', {
+        body: {
+          items: cartItems().map((x) => ({ id: x.p.id, qty: x.qty })), kind: od.kind, address: fullAddress(), address_ref: od.ref.trim(), location: od.location,
+          name: od.name.trim(), phone: digits(od.phone), notes: od.notes.trim(), empresa: f?.empresa.value || '',
+        },
+      });
+      Object.assign(me, { name: od.name.trim(), phone: digits(od.phone) });
+      if (od.kind === 'domicilio') Object.assign(me, { address: od.address.trim(), colonia: od.colonia.trim(), ref: od.ref.trim() });
+      saveJSON(STORE_ME, me);
+      keepOrder(r.order);
+      result = { ...r.order, eta: r.eta, phone: digits(od.phone) };
+      od = null;
+      go('done', { push: false });
+      safe(() => history.replaceState({ s: 'done' }, '', '#listo'));
+    } catch (err) {
+      toast(err.message, 'error', 6000);
+      syncBar();
+      if (/disponible|menú/i.test(err.message)) { await refreshMenu(); goStep(0); }
+    }
+  }
+
+  // ---------- Pedido recibido ----------
+  const itemsText = (o) => o.items.map((x) => `${x.qty} ${x.name}`).join(', ');
+  function renderDone(el) {
+    const o = result;
+    const text = `Hola, soy ${o.name}. Hice el pedido ${o.code}: ${itemsText(o)}. Total ${money(o.total)}${o.delivery_fee === null ? ' + envío' : ''}. ${o.kind === 'domicilio' ? 'A domicilio: ' + o.address : 'Paso a recogerlo.'}`;
+    el.innerHTML = `<div class="cfin">
+      <svg class="check-anim" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M27 43l10 10 20-21"/></svg>
+      <h2>Pedido recibido</h2>
+      <p class="cfin-p">${o.kind === 'domicilio' ? `Llega en ${esc(o.eta || '30 a 45 min')} aprox.` : `Estará listo en ${esc(o.eta || '15 a 20 min')} aprox.`} Te escribiremos al <span class="nowrap">${esc(phoneFmt(o.phone))}</span>.</p>
+      <dl class="sum">
+        <div><dt>Pedido</dt><dd class="tnum">#${esc(o.code)}</dd></div>
+        <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
+        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `A domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
+      </dl>
+      <div class="cfin-btns">
+        <button class="btn btn-primary btn-xl btn-block" type="button" data-track="${esc(o.code)}">${icon('receipt')} Ver mi pedido</button>
+        ${S.whatsapp ? `<a class="btn btn-wa btn-xl btn-block" href="${esc(waHref(S.whatsapp, text))}" target="_blank" rel="noopener">${WA} Enviar por WhatsApp</a>` : ''}
+        <button class="btn btn-xl btn-block" type="button" data-go="home">Volver al inicio</button>
+      </div></div>`;
+  }
+
+  // ---------- Seguimiento del pedido ----------
+  let trackTimer = null;
+  function renderTrack(el) {
+    const code = trackCode;
+    const back = `<button class="icon-btn cfin-back" type="button" data-back aria-label="Regresar">${icon('arrow-left', 20)}</button>`;
+    el.innerHTML = `${back}<div class="cfin has-back" data-tbody><div class="skel" style="height:64px;width:64px;border-radius:50%"></div><div class="skel" style="height:220px;width:100%"></div></div>`;
+    const load = async () => {
+      let o;
+      try { o = (await api('/api/order?c=' + encodeURIComponent(code))).order; } catch (err) {
+        if (cur !== 'track' || trackCode !== code) return;
+        if (!$('[data-tbody] .tsteps')) $('[data-tbody]').innerHTML = `<span class="cfin-ic">${icon('receipt', 28)}</span><h2>No encontramos ese pedido</h2><p class="cfin-p">${esc(err.message)}</p>
+          <div class="cfin-btns"><button class="btn btn-primary btn-xl btn-block" type="button" data-go="home">Volver al inicio</button></div>`;
+        return;
+      }
+      if (cur !== 'track' || trackCode !== code) return;
+      keepOrder(o);
+      paintTrack(o);
+      clearTimeout(trackTimer);
+      if (ACTIVE.includes(o.status)) trackTimer = setTimeout(() => { if (!document.hidden && cur === 'track') load(); else trackTimer = setTimeout(load, 15000); }, 15000);
+    };
+    load();
+  }
+  function paintTrack(o) {
+    const flow = o.kind === 'domicilio' ? ['nuevo', 'preparando', 'en_camino', 'entregado'] : ['nuevo', 'preparando', 'listo', 'entregado'];
+    const at = flow.indexOf(o.status);
+    const cancelled = o.status === 'cancelado';
+    const label = (s) => (s === 'entregado' && o.kind === 'recoger' ? 'Recogido' : STATUS[s]);
+    const head = cancelled ? 'Pedido cancelado' : o.status === 'entregado' ? (o.kind === 'domicilio' ? '¡Entregado! Buen provecho' : '¡Recogido! Buen provecho')
+      : o.status === 'listo' ? '¡Tu pedido está listo!' : o.status === 'en_camino' ? 'Tu pedido va en camino' : o.status === 'preparando' ? 'Estamos preparando tu pedido' : 'Recibimos tu pedido';
+    $('[data-tbody]').innerHTML = `
+      <span class="cfin-ic">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 28)}</span>
+      <h2>${head}</h2>
+      ${cancelled ? '' : `<ol class="tsteps">${flow.map((s, i) => `<li class="${i < at ? 'dn' : i === at ? 'on' : ''}"><i>${i < at ? icon('check', 12) : ''}</i><span>${label(s)}</span></li>`).join('')}</ol>`}
+      <dl class="sum">
+        <div><dt>Pedido</dt><dd class="tnum">#${esc(o.code)} · ${esc(timeOf(o.created_at))}</dd></div>
+        <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
+        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `A domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
+      </dl>
+      <div class="cfin-btns">
+        ${o.kind === 'recoger' && !cancelled && o.status !== 'entregado' ? `<a class="btn btn-xl btn-block" href="${esc(mapsHref())}" target="_blank" rel="noopener">${icon('map-pin')} Cómo llegar</a>` : ''}
+        ${S.whatsapp ? `<a class="btn btn-wa btn-xl btn-block" href="${esc(waHref(S.whatsapp, `Hola, pregunto por mi pedido #${o.code}.`))}" target="_blank" rel="noopener">${WA} Enviar WhatsApp</a>` : ''}
+        ${o.status === 'nuevo' ? `<button class="btn btn-danger btn-xl btn-block" type="button" data-cancel="${esc(o.code)}">${icon('ban')} Cancelar pedido</button>` : ''}
+      </div>`;
+  }
+
+  // ---------- Consultar pedido por teléfono ----------
+  function renderLookup(el) {
+    el.innerHTML = `${topbar('Mi pedido', '', 'chevron-left')}
+      <form class="lk-center" data-lookup novalidate>
+        <span class="lk-ic">${icon('receipt', 26)}</span>
+        <h2>Ingresa tu número celular</h2>
+        <input class="lk-input" name="phone" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="tel-national" maxlength="15" value="${esc(digits(me.phone))}" placeholder="Número" aria-label="Número celular">
+        <button class="btn btn-primary btn-xl btn-block" type="submit">${icon('search')} Buscar pedido</button>
+        <div data-lkres></div>
+      </form>`;
+    const f = $('[data-lookup]', el);
+    f.phone.addEventListener('input', () => { f.phone.value = digits(f.phone.value).slice(0, 15); $('[data-lkres]').innerHTML = ''; });
+    f.addEventListener('submit', (e) => { e.preventDefault(); lookup(f.phone.value); });
+  }
+  async function lookup(phone) {
+    const box = $('[data-lkres]');
+    const btn = $('[data-lookup] [type=submit]');
+    phone = digits(phone);
+    if (phone.length < 10) { box.innerHTML = '<p class="lk-msg">Escribe tu número completo (mínimo 10 dígitos).</p>'; return; }
+    btn.disabled = true;
+    try {
+      const r = await api('/api/orders?phone=' + phone);
+      r.orders.forEach(keepOrder);
+      if (!me.phone) { me.phone = phone; saveJSON(STORE_ME, me); }
+      if (!r.orders.length) { box.innerHTML = `<p class="lk-msg">No encontramos pedidos de hoy con el ${esc(phoneFmt(phone))}.</p>`; return; }
+      $('[data-lookup] [name=phone]').blur();
+      const act = r.orders.find((o) => ACTIVE.includes(o.status));
+      if (act || r.orders.length === 1) return go('track', { p: { code: (act || r.orders[0]).code } });
+      box.innerHTML = `<div class="lk-list">${r.orders.map((o) => `<button class="upcoming" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 18)}
+        <span class="t"><b>#${esc(o.code)} · ${esc(STATUS[o.status])}</b><span>${money(o.total)} · ${esc(timeOf(o.created_at))}</span></span>${icon('chevron-right', 16)}</button>`).join('')}</div>`;
+    } catch (err) { box.innerHTML = `<p class="lk-msg">${esc(err.message)}</p>`; }
+    finally { if (btn.isConnected) btn.disabled = false; }
+  }
+
+  async function refreshMenu() {
+    try {
+      const b = await api('/api/boot/menu');
+      applyBoot(b);
+    } catch { /* se queda el que había */ }
+  }
+  function applyBoot(b) {
+    S = b.settings; P = b.products; isOpen = !!b.open;
+    if (od) Object.keys(od.cart).forEach((id) => { if (!P.some((p) => p.id === +id)) delete od.cart[id]; });
+  }
+
+  // ---------- Clics ----------
+  root.addEventListener('click', async (e) => {
+    const t = e.target;
+    const g = t.closest('[data-go]');
+    if (g) {
+      if (g.dataset.go === 'order') { if (!canOrder()) return toast(shopState().text, 'info'); newOrder(); }
+      return go(g.dataset.go, { replace: cur === 'done' });
+    }
+    const add = t.closest('[data-add]');
+    if (add && cur === 'home') {
+      if (!canOrder()) return toast(S.accepting !== '1' ? 'Por ahora no recibimos pedidos en línea.' : shopState().text, 'info');
+      newOrder(+add.dataset.add);
+      return go('order');
+    }
+    const tr = t.closest('[data-track]');
+    if (tr) return go('track', { p: { code: tr.dataset.track }, replace: cur === 'done' });
+    if (t.closest('[data-back]')) return goBack();
+    if (t.closest('[data-install]')) return UI.app.install();
+    if (t.closest('[data-tipx]')) { saveJSON(STORE_TIP, true); t.closest('.itip').remove(); return; }
+    const cn = t.closest('[data-cancel]');
+    if (cn) {
+      if (!(await UI.confirmDialog('Ya no lo prepararemos.', { title: '¿Cancelar tu pedido?', ok: 'Sí, cancelar', danger: true }))) return;
+      try {
+        const r = await api('/api/order/' + cn.dataset.cancel + '/cancel', { body: {} });
+        keepOrder(r.order);
+        toast('Tu pedido fue cancelado');
+        paintTrack(r.order);
+      } catch (err) { toast(err.message, 'error', 6000); }
+      return;
+    }
+    if (cur !== 'order') return;
+
+    if (t.closest('[data-prev]')) { if (od.step === 0) go('home', { back: true }); else goStep(od.step - 1); return; }
+    if (t.closest('[data-next]')) { if (!okStep()) return; if (od.step === steps().length - 1) submit(); else goStep(od.step + 1); return; }
+    const ed = t.closest('[data-edit]');
+    if (ed) return goStep(steps().indexOf(ed.dataset.edit));
+    const inc = t.closest('[data-inc]'), dec = t.closest('[data-dec]');
+    if (inc || dec) {
+      const id = +(inc || dec).dataset[inc ? 'inc' : 'dec'];
+      od.cart[id] = Math.max(0, Math.min(50, (od.cart[id] || 0) + (inc ? 1 : -1)));
+      if (!od.cart[id]) delete od.cart[id];
+      const row = $(`[data-q="${id}"]`);
+      row.outerHTML = qrow(P.find((p) => p.id === id));
+      $(`[data-q="${id}"]`)?.animate([{ transform: 'scale(.985)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+      $('[data-cartsum]').innerHTML = cartSum();
+      syncBar();
+      return;
+    }
+    const kd = t.closest('[data-kind]');
+    if (kd && !kd.disabled) {
+      od.kind = kd.dataset.kind;
+      $$('[data-kind]').forEach((x) => x.setAttribute('aria-pressed', String(x === kd)));
+      const w = $('[data-minwarn]');
+      if (w) w.hidden = od.kind !== 'domicilio';
+      syncBar();
+      return;
+    }
+    const lb = t.closest('[data-loc]');
+    if (lb) {
+      if (!navigator.geolocation) return toast('Tu teléfono no permite compartir la ubicación.', 'error');
+      $('[data-loclbl]').textContent = 'Buscando tu ubicación…';
+      navigator.geolocation.getCurrentPosition((pos) => {
+        od.location = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
+        lb.classList.add('on');
+        $('[data-loclbl]').textContent = 'Ubicación agregada';
+        remember();
+      }, () => {
+        $('[data-loclbl]').textContent = 'Agregar mi ubicación actual';
+        toast('No se pudo obtener tu ubicación. Revisa el permiso de ubicación.', 'error');
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    }
+  });
+
+  // ---------- Teclado del celular ----------
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => {
+      document.documentElement.style.setProperty('--vvh', vv.height + 'px');
+      document.documentElement.style.setProperty('--vvt', vv.offsetTop + 'px');
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    fit();
+  }
+  root.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (!el.matches('input, textarea')) return;
+    setTimeout(() => { if (document.activeElement === el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 320);
+  });
+
+  // ---------- Arranque: al recargar se queda donde estaba ----------
+  const h = location.hash;
+  const saved = readJSON(STORE_NAV, null, sessionStorage);
+  safe(() => history.replaceState({ s: 'home' }, '', location.href.split('#')[0]));
+  go('home', { push: false, instant: true });
+  const at = { instant: true };
+  if (h === '#pedir' && canOrder()) {
+    if (saved?.s === 'order' && saved.od) od = { ...saved.od };
+    go('order', at);
+  } else if (h === '#consultar') go('lookup', at);
+  else if (h === '#listo' && saved?.result) {
+    result = saved.result;
+    go('done', { ...at, push: false });
+    safe(() => history.pushState({ s: 'done' }, '', '#listo'));
+  } else if (h.startsWith('#pedido=') && h.length > 8) go('track', { ...at, p: { code: decodeURIComponent(h.slice(8)) } });
+
+  // Datos nuevos del servidor (la página abrió con los guardados): se actualiza sin recargar
+  window.addEventListener('sb:boot', (e) => {
+    applyBoot(e.detail);
+    if (cur === 'home') go('home', { push: false, instant: true });
+    else if (cur === 'order' && stepName() === 'menu') renderStep(0);
+    syncFab();
+  });
+})();
