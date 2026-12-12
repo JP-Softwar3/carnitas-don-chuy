@@ -351,15 +351,40 @@ async function removePhoto(url) {
 }
 
 // ---------- Panel ----------
-/** Pedidos en curso (los más viejos arriba) y los terminados de hoy. */
+/** Pedidos que esperan (los más viejos arriba). Los entregados y cancelados se van al archivo. */
 async function adminOrders() {
   const active = await sql`select * from orders where status in ('nuevo','preparando','listo','en_camino') order by created_at asc limit 200`;
-  const done = await sql`select * from orders where status in ('entregado','cancelado') and created_at > now() - interval '24 hours' order by updated_at desc limit 100`;
   const [{ m }] = await sql`select coalesce(max(id), 0)::int as m from orders`;
-  return { active: active.map((o) => orderJson(o, true)), done: done.map((o) => orderJson(o, true)), last_id: m };
+  return { active: active.map((o) => orderJson(o, true)), last_id: m };
+}
+/** Archivo de un día (hora de Hermosillo): pedidos entregados y cancelados, con lo vendido. */
+async function archive(day) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) ? day : today();
+  const list = await sql`select * from orders where status in ('entregado','cancelado')
+    and (updated_at at time zone ${TZ})::date = ${d}::date order by updated_at desc limit 500`;
+  const done = list.filter((o) => o.status === 'entregado');
+  const byItem = new Map();
+  for (const o of done) for (const it of o.items) {
+    const x = byItem.get(it.name) || { name: it.name, unit: it.unit || '', qty: 0, total: 0 };
+    x.qty += it.qty; x.total = money(x.total + it.total);
+    byItem.set(it.name, x);
+  }
+  // Días con movimiento (para moverse entre fechas)
+  const days = (await sql`select distinct (updated_at at time zone ${TZ})::date::text as d from orders
+    where status in ('entregado','cancelado') order by d desc limit 120`).map((r) => r.d);
+  return {
+    ok: true, day: d, today: today(), days, orders: list.map((o) => orderJson(o, true)),
+    summary: {
+      delivered: done.length, cancelled: list.length - done.length,
+      sales: money(done.reduce((t, o) => t + Number(o.total), 0)),
+      delivery: money(done.reduce((t, o) => t + Number(o.delivery_fee || 0), 0)),
+      items: [...byItem.values()].sort((a, b) => b.total - a.total),
+    },
+  };
 }
 async function adminRoute(method, path, body, q, me) {
   if (method === 'GET' && path === 'admin/orders') return { ok: true, ...(await adminOrders()) };
+  if (method === 'GET' && path === 'admin/archive') return archive(q.get('day'));
   let m = path.match(/^admin\/orders\/(\d+)\/status$/);
   if (method === 'POST' && m) {
     const st = String(body.status || '');
