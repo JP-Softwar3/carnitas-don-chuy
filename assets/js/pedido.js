@@ -481,19 +481,18 @@
   function renderDone(el) {
     const o = result;
     const text = `Hola, soy ${o.name}. Hice el pedido ${o.code}: ${itemsText(o)}. Total ${money(o.total)}${o.delivery_fee === null ? ' + envío' : ''}. ${o.kind === 'domicilio' ? 'Envío a domicilio: ' + o.address : 'Paso a recogerlo.'}`;
-    el.innerHTML = `<div class="cfin">
+    el.innerHTML = `<div class="cfin done-fin">
       <svg class="check-anim" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M27 43l10 10 20-21"/></svg>
       <h2>Pedido recibido</h2>
-      <p class="cfin-p">${o.kind === 'domicilio' ? `Llega en ${esc(o.eta || '30 a 45 min')} aprox.` : `Estará listo en ${esc(o.eta || '15 a 20 min')} aprox.`} Te escribiremos al <span class="nowrap">${esc(phoneFmt(o.phone))}</span>.</p>
+      <p class="cfin-p">${o.kind === 'domicilio' ? `Llega en ${esc(o.eta || '30 a 45 min')} aprox.` : `Estará listo en ${esc(o.eta || '15 a 20 min')} aprox.`} Te escribiremos si hace falta algo.</p>
       <dl class="sum">
-        <div><dt>Pedido</dt><dd class="tnum">#${esc(o.code)}</dd></div>
         <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
-        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `Envío a domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `Envío a domicilio<small>${esc(o.address)}</small>` : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Cliente</dt><dd>${esc(o.name)}<small>${esc(phoneFmt(o.phone))}</small></dd></div>
         <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
       </dl>
       <div class="cfin-btns">
-        <button class="btn btn-primary btn-xl btn-block" type="button" data-track="${esc(o.code)}">${icon('receipt')} Ver mi pedido</button>
-        ${S.whatsapp ? `<a class="btn btn-wa btn-xl btn-block" href="${esc(waHref(S.whatsapp, text))}" target="_blank" rel="noopener">${WA} Enviar por WhatsApp</a>` : ''}
+        ${S.whatsapp ? `<a class="btn btn-wa btn-xl btn-block" href="${esc(waHref(S.whatsapp, text))}" target="_blank" rel="noopener">${WA} Enviar WhatsApp</a>` : ''}
         <button class="btn btn-xl btn-block" type="button" data-go="home">Volver al inicio</button>
       </div></div>`;
   }
