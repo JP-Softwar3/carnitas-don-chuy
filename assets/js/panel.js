@@ -601,13 +601,13 @@
         <button class="btn" type="button" data-dlqr>${icon('download', 15)} Descargar QR</button>
       </div></div>`;
     const qbox = $('[data-qr]', box);
-    if (typeof window.qrcode === 'function') {
+    try {
       const q = window.qrcode(0, 'M');
       q.addData(url);
       q.make();
       qbox.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true, alt: 'Código QR para pedir' });
       $('[data-dlqr]', box).addEventListener('click', () => { const a = document.createElement('a'); a.href = q.createDataURL(12, 4); a.download = 'qr-pedidos-don-chuy.gif'; a.click(); });
-    } else qbox.textContent = 'No se pudo crear el código QR.';
+    } catch { qbox.textContent = 'No se pudo crear el código QR.'; $('[data-dlqr]', box).hidden = true; }
     $('[data-link]', box).addEventListener('focus', (e) => e.target.select());
     $('[data-copy]', box).addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch { $('[data-link]', box).select(); toast('Selecciona y copia el enlace.', 'info'); }
