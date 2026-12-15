@@ -488,7 +488,7 @@
       <dl class="sum">
         <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
         <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `Envío a domicilio<small>${esc(o.address)}</small>` : 'Paso a recogerlo'}</dd></div>
-        <div><dt>Cliente</dt><dd>${esc(o.name)}<small>${esc(phoneFmt(o.phone))}</small></dd></div>
+        <div><dt>Tus datos</dt><dd>${esc(o.name)}<small>${esc(phoneFmt(o.phone))}</small></dd></div>
         <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
       </dl>
       <div class="cfin-btns">
