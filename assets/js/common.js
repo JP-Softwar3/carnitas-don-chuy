@@ -59,6 +59,7 @@
     'user-x': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5"/><path d="m22 8-5 5"/>',
     'check-circle': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
     minus: '<path d="M5 12h14"/>',
+    moto: '<circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M8 17.5h7.5L19 9"/><path d="M17 9h3.5"/><path d="M3 15.5c.4-2 1.8-3 3.5-3H11l1.5 5"/><rect x="3" y="5" width="7" height="5" rx="1"/>',
     truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
     receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
@@ -229,13 +230,13 @@
     if (abs) Object.assign(el.style, { position: 'absolute', top: `${el.offsetTop - (el.offsetParent?.scrollTop || 0)}px`, left: `${el.offsetLeft}px`, width: `${r.width}px`, margin: 0 });
     else Object.assign(el.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, margin: 0 });
     el.style.pointerEvents = 'none';
-    el.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-dir * 14}%)`, opacity: 0 }], { duration: 240, easing: EASE_OUT, fill: 'forwards' })
+    el.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-dir * 14}%)`, opacity: 0 }], { duration: 200, easing: EASE_OUT, fill: 'forwards' })
       .onfinish = () => { el.classList.remove('leaving'); el.removeAttribute('aria-hidden'); el.inert = false; el.setAttribute('style', prev); el.getAnimations().forEach((a) => a.cancel()); done?.(); };
   }
   /** Mete la pantalla nueva deslizándose suave. */
   function slideIn(el, dir) {
     if (!el || reduceMotion || !dir) return;
-    el.animate([{ transform: `translateX(${dir * 24}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 440, delay: 40, easing: EASE_IN, fill: 'backwards' });
+    el.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: EASE_IN, fill: 'backwards' });
   }
   const PILL_MS = 300;
   function slidePill(group, from, to, done) {
@@ -274,19 +275,20 @@
   document.addEventListener('scroll', (e) => { if (openDD && !e.target.closest?.('.dd-pop')) closeDD(); }, true);
 
   /** Abre la lista bajo (o sobre) el ancla. items: [{label, value, disabled}] */
-  function popList(anchor, items, current, onPick) {
+  function popList(anchor, items, current, onPick, opts = {}) {
     closeDD();
     const pop = document.createElement('div');
-    pop.className = 'dd-pop';
+    pop.className = 'dd-pop' + (opts.menu ? ' menu' : '');
+    pop.innerHTML = '';
     pop.setAttribute('role', 'listbox');
-    pop.innerHTML = items.map((it, i) => `<button type="button" class="dd-opt ${String(it.value) === String(current) ? 'on' : ''}" data-i="${i}" role="option"
-      aria-selected="${String(it.value) === String(current)}" ${it.disabled ? 'disabled' : ''}><span>${esc(it.label)}</span>${String(it.value) === String(current) ? icon('check', 15) : ''}</button>`).join('');
+    pop.innerHTML = items.map((it, i) => `<button type="button" class="dd-opt ${String(it.value) === String(current) ? 'on' : ''} ${it.danger ? 'danger' : ''}" data-i="${i}" role="option"
+      aria-selected="${String(it.value) === String(current)}" ${it.disabled ? 'disabled' : ''}>${it.icon ? icon(it.icon, 16) : ''}<span>${esc(it.label)}</span>${String(it.value) === String(current) ? icon('check', 15) : ''}</button>`).join('');
     document.body.appendChild(pop);
     const r = anchor.getBoundingClientRect();
     const w = Math.max(r.width, 180);
     const h = Math.min(pop.scrollHeight, 288);
     pop.style.width = w + 'px';
-    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    pop.style.left = Math.max(8, Math.min(opts.menu ? r.right - w : r.left, innerWidth - w - 8)) + 'px';
     if (innerHeight - r.bottom < h + 16 && r.top > innerHeight - r.bottom) { pop.style.top = (r.top - h - 6) + 'px'; pop.classList.add('up'); }
     else pop.style.top = (r.bottom + 6) + 'px';
     const on = pop.querySelector('.on');
@@ -531,7 +533,7 @@
   window.UI = {
     WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

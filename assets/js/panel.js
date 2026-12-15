@@ -31,7 +31,7 @@
   //  Pedidos: sólo los que esperan, el más viejo arriba
   // =====================================================================
   const nextStep = (o) => (o.status === 'nuevo' ? { st: 'preparando', label: 'Empezar a preparar', ic: 'flame' }
-    : o.status === 'preparando' ? (o.kind === 'domicilio' ? { st: 'en_camino', label: 'Salió a entregar', ic: 'truck' } : { st: 'listo', label: 'Ya está listo', ic: 'check' })
+    : o.status === 'preparando' ? (o.kind === 'domicilio' ? { st: 'en_camino', label: 'Salió a entregar', ic: 'moto' } : { st: 'listo', label: 'Ya está listo', ic: 'check' })
       : { st: 'entregado', label: o.kind === 'domicilio' ? 'Entregado' : 'Ya lo recogió', ic: 'check-circle' });
   const waText = (o, st = o.status) => {
     const shop = state.settings.shop_name;
@@ -47,7 +47,7 @@
   function orderCard(o) {
     const n = nextStep(o);
     return `<article class="ocard st-${o.status}" data-oid="${o.id}">
-      <div class="oc-top"><span class="oc-kind ${o.kind}">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 14)} ${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'}</span>
+      <div class="oc-top"><span class="oc-kind ${o.kind}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 14)} ${o.kind === 'domicilio' ? 'Envío a domicilio' : 'Para recoger'}</span>
         <span class="oc-time" data-ago="${esc(o.created_at)}">${esc(timeOf(o.created_at))} · ${esc(ago(o.created_at))}</span></div>
       <div class="oc-name"><b>${esc(o.name)}</b><span class="oc-st">${esc(STATUS[o.status])}</span></div>
       <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
@@ -63,17 +63,45 @@
         <button class="btn btn-ghost btn-block oc-cancel" type="button" data-st="cancelado">Cancelar pedido</button>
       </div></article>`;
   }
+  // Filtro deslizable: Nuevos · Preparando · Listos · En camino
+  const FILTERS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino']];
+  let ofilter = 'nuevo';
+  const inFilter = (o, f = ofilter) => o.status === f;
+  function renderFilter() {
+    const bar = $('#ordersFilter');
+    const n = (f) => state.orders.filter((o) => inFilter(o, f)).length;
+    if (!bar.children.length) {
+      // Abre en el primer grupo que tenga pedidos (Nuevos si hay)
+      ofilter = (FILTERS.find(([f]) => n(f)) || FILTERS[0])[0];
+      bar.innerHTML = FILTERS.map(([f, l]) => `<button type="button" role="tab" data-of="${f}" class="${f === ofilter ? 'on' : ''}" aria-selected="${f === ofilter}">${l}<small></small></button>`).join('');
+    }
+    $$('[data-of]', bar).forEach((b) => { const c = n(b.dataset.of); b.querySelector('small').textContent = c || ''; });
+  }
+  $('#ordersFilter').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-of]');
+    if (!b || b.dataset.of === ofilter) return;
+    const bar = $('#ordersFilter'), from = $('[data-of].on', bar);
+    ofilter = b.dataset.of;
+    $$('[data-of]', bar).forEach((x) => x.setAttribute('aria-selected', x === b));
+    UI.slidePill(bar, from, b);
+    renderOrders();
+    const box = $('#ordersList');
+    if (!reduceMotion) box.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  });
   function renderOrders() {
     const box = $('#ordersList');
-    const list = state.orders;
-    $('#ordersCount').textContent = list.length ? `${list.length} ${list.length === 1 ? 'pedido espera' : 'pedidos esperan'}` : '';
+    renderFilter();
+    const list = state.orders.filter((o) => inFilter(o));
+    const all = state.orders.length;
+    $('#ordersCount').textContent = all ? `${all} ${all === 1 ? 'pedido en curso' : 'pedidos en curso'}` : '';
     const gone = state.cancelled.map((c) => `<div class="ocard cancelled" data-cid="${c.id}"><span class="oc-x">${icon('ban', 15)} Cancelado</span>`
       + `<span class="t"><b>${esc(c.name)}</b><small>#${esc(c.code)} · ${money(c.total)} · ${c.by === 'cliente' ? 'lo canceló el cliente' : 'cancelado aquí'}</small></span>`
       + `<button class="icon-btn sm" type="button" data-dismiss="${c.id}" aria-label="Quitar">${icon('x', 15)}</button></div>`).join('');
     box.innerHTML = gone + (list.length ? list.map(orderCard).join('')
+      : state.orders.length ? `<div class="empty-state">${icon('bag', 28)}<b>Nada en ${esc(FILTERS.find((x) => x[0] === ofilter)[1].toLowerCase())}</b><small>Aquí aparecen cuando cambien a ese estado.</small></div>`
       : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Los entregados se van al Historial.</small></div>`);
     const badge = $('#navBadge');
-    const nuevos = list.filter((o) => o.status === 'nuevo').length;
+    const nuevos = state.orders.filter((o) => o.status === 'nuevo').length;
     badge.hidden = !nuevos;
     badge.textContent = nuevos > 99 ? '99+' : nuevos;
     paintShopState();
@@ -152,9 +180,10 @@
         if (st === 'entregado') { toast('Entregado · se guardó en el Historial', 'ok', 6000, undo); fetchArchive(BOOT.today).catch(() => {}); } else toast('Pedido cancelado y borrado', 'ok', 5000);
       } else {
         Object.assign(o, r.order);
-        const fresh = document.createElement('div');
-        fresh.innerHTML = orderCard(o);
-        card.replaceWith(fresh.firstElementChild);
+        // Sale de este grupo con la misma salida suave y pasa al de su nuevo estado
+        const h = card.offsetHeight;
+        if (reduceMotion) renderOrders();
+        else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = renderOrders;
         // Avisar al cliente por WhatsApp del nuevo estado
         toast(`${first(o.name)} · ${STATUS[st]}`, 'ok', 7000, { label: 'Avisar por WhatsApp', run: () => window.open(waHref(o, st), '_blank') });
       }
@@ -192,8 +221,8 @@
       </section>`;
     $('#menuList').innerHTML = `<div class="menu-tools"><small>Mantén presionado para mover</small>
         <div class="seg view-seg" role="group" aria-label="Ver como">
-          <button type="button" data-pview="grid" class="${view === 'grid' ? 'on' : ''}">${icon('layout-list', 15)} Casillas</button>
-          <button type="button" data-pview="list" class="${view === 'list' ? 'on' : ''}">${icon('list', 15)} Lista</button></div></div>`
+          <button type="button" data-pview="list" class="${view === 'list' ? 'on' : ''}">${icon('list', 15)} Lista</button>
+          <button type="button" data-pview="grid" class="${view === 'grid' ? 'on' : ''}">${icon('layout-list', 15)} Casillas</button></div></div>`
       + ((loose.length ? block('', loose, true) : '') + secs.map((s) => block(s, state.products.filter((p) => p.category === s), false)).join('')
         || `<div class="empty-state">${icon('utensils', 28)}<b>Tu menú está vacío</b><small>Agrega una sección (por ejemplo "Carnitas") y luego sus productos con precio y foto.</small></div>`);
   }
@@ -249,22 +278,38 @@
           const b = k.getBoundingClientRect();
           return grid ? y < b.top || (y <= b.bottom && x < b.left + b.width / 2) : y < b.top + b.height / 2;
         });
-        if (before) { if (before.previousElementSibling !== hole) before.before(hole); } else if (list.lastElementChild !== hole) list.appendChild(hole);
+        const moved = before ? before.previousElementSibling !== hole : list.lastElementChild !== hole;
+        if (moved) flip(() => { if (before) before.before(hole); else list.appendChild(hole); });
       }
       const edge = 90;
       if (y < edge) scrollBy(0, -10); else if (y > innerHeight - edge - 70) scrollBy(0, 10);
     });
   }
+  /** Los productos se recorren suave a su nuevo lugar (FLIP), como los íconos al acomodar el celular. */
+  function flip(mutate) {
+    const cards = $$('#menuList .pcard').filter((k) => k !== drag?.el);
+    const was = new Map(cards.map((c) => [c, c.getBoundingClientRect()]));
+    mutate();
+    if (reduceMotion) return;
+    cards.forEach((c) => {
+      const a = was.get(c), b = c.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+    });
+  }
   function endDrag() {
     const { el, hole } = drag;
     cancelAnimationFrame(drag.raf);
+    const from = el.getBoundingClientRect();
     hole.replaceWith(el);
     el.removeAttribute('style');
     el.classList.remove('dragging');
+    // Se acomoda volando a su lugar en vez de brincar
+    const to = el.getBoundingClientRect();
+    if (!reduceMotion) el.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(1.04)`, boxShadow: '0 16px 36px rgba(0,0,0,.22)' }, { transform: 'none', boxShadow: '0 0 0 rgba(0,0,0,0)' }], { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' });
     drag = null;
     justDragged = true;
     setTimeout(() => { justDragged = false; }, 250);
-    if (!reduceMotion) el.animate([{ transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
     saveMenuOrder();
   }
   // Mantener presionado ~0.35 s sin mover = empieza a arrastrar; si se mueve antes, es desplazar la pantalla
@@ -318,13 +363,7 @@
     const sm = e.target.closest('[data-secmenu]');
     if (sm) {
       const name = sm.dataset.secmenu;
-      const m = UI.overlay({
-        title: name,
-        body: `<div class="stack"><button class="btn btn-block" type="button" data-secren>${icon('pencil', 15)} Cambiar nombre</button>
-          <button class="btn btn-block danger-t" type="button" data-secdel>${icon('trash', 15)} Eliminar sección</button></div>`,
-      });
-      $('[data-secren]', m.el).addEventListener('click', async () => {
-        m.close();
+      const rename = async () => {
         const nn = await askSection('Cambiar nombre', name);
         if (!nn || nn === name) return;
         if (sectionList().includes(nn)) return toast('Ya existe una sección con ese nombre.', 'error');
@@ -332,16 +371,16 @@
         state.products.forEach((p) => { if (p.category === name) p.category = nn; });
         renderMenu();
         saveMenuOrder();
-      });
-      $('[data-secdel]', m.el).addEventListener('click', async () => {
-        m.close();
+      };
+      const remove = async () => {
         const n = state.products.filter((p) => p.category === name).length;
         if (n && !(await confirmDialog(`Sus ${n} ${n === 1 ? 'producto pasa' : 'productos pasan'} a "Sin sección".`, { title: `¿Eliminar "${name}"?`, ok: 'Eliminar', danger: true }))) return;
         state.settings.sections = JSON.stringify(sectionList().filter((s) => s !== name));
         state.products.forEach((p) => { if (p.category === name) p.category = ''; });
         renderMenu();
         saveMenuOrder();
-      });
+      };
+      UI.popList(sm, [{ label: 'Cambiar nombre', value: 'r', icon: 'pencil' }, { label: 'Eliminar sección', value: 'd', icon: 'trash', danger: true }], null, (it) => (it.value === 'r' ? rename() : remove()), { menu: true });
       return;
     }
     const pv = e.target.closest('[data-pview]');
@@ -369,14 +408,13 @@
       <div><h1>${p ? 'Editar producto' : 'Nuevo producto'}</h1><p>${p ? esc(p.name) : 'Se agrega al final del menú'}</p></div>`;
     $('#prodBody').innerHTML = `<form class="enter" id="pForm" autocomplete="off" novalidate>
       <div class="card panel form">
-        <button class="pphoto" type="button" data-pphoto aria-label="Foto del producto">${p?.photo ? `<img src="${esc(p.photo)}" alt="">` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`}</button>
+        <button class="pphoto" type="button" data-pphoto aria-label="Foto del producto">${p?.photo ? `<img src="${esc(p.photo)}" alt=""><span class="ph-edit">${icon('crop', 14)} Editar</span>` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`}</button>
         <div class="chips center">
           <label class="btn btn-sm btn-primary" for="pFile">${icon('camera', 14)} <span data-plbl>${p?.photo ? 'Cambiar foto' : 'Agregar foto'}</span></label>
-          <button type="button" class="btn btn-sm" data-preframe ${p?.photo ? '' : 'hidden'}>${icon('crop', 14)} Encuadrar</button>
           <button type="button" class="btn btn-sm" data-prm ${p?.photo ? '' : 'hidden'}>${icon('trash', 14)} Quitar</button>
           <input type="file" accept="image/*" id="pFile" class="file-hide">
         </div>
-        <p class="field-note center">Toca la foto para volver a encuadrarla.</p>
+
       </div>
       <div class="card panel form">
         <label class="field"><span>Nombre</span><input name="name" maxlength="60" value="${esc(p?.name || '')}" placeholder="Ej. Kilo de maciza"></label>
@@ -398,10 +436,9 @@
     enhanceSelects(f);
     f.price.addEventListener('input', () => { f.price.value = f.price.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); });
     const showPhoto = (url) => {
-      $('[data-pphoto]').innerHTML = url ? `<img src="${url}" alt="">` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`;
+      $('[data-pphoto]').innerHTML = url ? `<img src="${url}" alt=""><span class="ph-edit">${icon('crop', 14)} Editar</span>` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`;
       $('[data-plbl]').textContent = url ? 'Cambiar foto' : 'Agregar foto';
       $('[data-prm]').hidden = !url;
-      $('[data-preframe]').hidden = !url;
     };
     const frame = async (src) => {
       const url = await cropImage(src);
@@ -424,7 +461,6 @@
       if (src) frame(src); else $('#pFile').click();
     };
     $('[data-pphoto]').addEventListener('click', reframe);
-    $('[data-preframe]').addEventListener('click', reframe);
     $('[data-prm]').addEventListener('click', () => {
       state.editing.photo = null;
       state.editing.src = null;
@@ -680,14 +716,14 @@
       </div>
       <div class="card panel form">
         <div class="section-t">Página principal</div>
-        <p class="field-note">Así se ve la portada para tus clientes. Toca la imagen para volver a encuadrarla.</p>
+        <p class="field-note">Así se ve la portada para tus clientes.</p>
         <div class="hero hero-sim" data-heroprev role="button" tabindex="0" aria-label="Portada">
           <div class="hero-t"><h1 data-herotxt></h1><span class="state"><i></i>Abierto · cierra 7:00 pm</span></div>
-          <img class="hero-logo" src="assets/img/logo.png" alt="" data-herologo>
+          <img class="hero-logo" src="assets/img/logo.webp" alt="" data-herologo>
+          <span class="ph-edit" data-heroframe>${icon('crop', 14)} Editar</span>
         </div>
         <div class="chips">
           <label class="btn btn-sm btn-primary" for="heroInput">${icon('image', 14)} <span data-herolbl>Agregar imagen</span></label>
-          <button type="button" class="btn btn-sm" data-heroframe>${icon('crop', 14)} Encuadrar</button>
           <button type="button" class="btn btn-sm" data-herorm>${icon('trash', 14)} Quitar imagen</button>
           <input type="file" accept="image/*" id="heroInput" class="file-hide">
         </div>
@@ -847,7 +883,6 @@
       if (src) frame(src); else $('#heroInput', f).click();
     };
     prev.addEventListener('click', reframe);
-    fr.addEventListener('click', reframe);
     rm.addEventListener('click', async () => {
       if (!(await confirmDialog('La foto se borra y la portada queda con el logo.', { title: '¿Quitar la imagen?', ok: 'Quitar', danger: true }))) return;
       send({ remove: true }, 'Imagen quitada');

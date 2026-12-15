@@ -1651,3 +1651,75 @@ button.pphoto { border: 0; padding: 0; cursor: pointer; }
 .mgrid .drag-hole { border: 2px dashed var(--border-2, #d4d4d8); background: var(--bg); box-shadow: none; }
 .pcard.dragging { box-shadow: 0 16px 36px rgba(0, 0, 0, .22); transform: scale(1.04); opacity: .97; transition: transform .15s ease; }
 .msec2 .msec-empty { margin: 0; }
+
+/* ----- Don Chuy v4 ----- */
+/* Sin zoom al tocar rápido */
+html, body { touch-action: manipulation; }
+/* Al ordenar, la página de atrás no se mueve; sólo se desplaza el paso si de verdad no cabe */
+body[data-s="order"] { overflow: hidden; overscroll-behavior: none; }
+.wz-body { overscroll-behavior: none; }
+.step-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.step-h h2 { margin: 0; }
+/* Pie: total afuera del botón; "Regresar" aparece con un pop y "Siguiente" se recorre */
+.wz-tot { display: flex; align-items: baseline; justify-content: space-between; margin: 0 2px 10px; font-size: 13px; color: var(--text-2); }
+.wz-tot b { display: inline-block; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+.wz-btns { display: flex; gap: 8px; }
+.wz-btns .btn { flex: 1 1 0; min-width: 0; }
+.wz-back { overflow: hidden; white-space: nowrap; transition: flex-grow .42s cubic-bezier(.34, 1.56, .64, 1), opacity .25s ease, transform .42s cubic-bezier(.34, 1.56, .64, 1), padding .3s ease, margin .3s ease; }
+.wz-btns.one .wz-back { flex-grow: 0; flex-basis: 0; padding-left: 0; padding-right: 0; margin-right: -8px; opacity: 0; transform: scale(.4); pointer-events: none; border-width: 0; }
+.wz-btns [data-next] { transition: flex-grow .42s cubic-bezier(.34, 1.56, .64, 1); }
+/* ¿Cómo lo quieres?: dos cuadros grandes */
+.kind-big { display: grid; gap: 12px; }
+.kind-big .opt { flex-direction: column; justify-content: center; align-items: center; gap: 10px; min-height: clamp(150px, 26vh, 220px); padding: 18px 16px; text-align: center; border-radius: var(--r); position: relative; }
+.kind-big .opt .ph { width: 72px; height: 72px; border-radius: 50%; }
+.kind-big .opt .ph .ico { width: 34px; height: 34px; }
+.kind-big .opt .t { flex: none; display: grid; gap: 4px; }
+.kind-big .opt .t b { font-size: 18px; }
+.kind-big .opt .t small { white-space: normal; font-size: 13px; }
+.kind-big .opt .chk { position: absolute; top: 12px; right: 12px; }
+.kind-big .opt[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.kind-big .opt[aria-pressed="true"] .ph { background: var(--text); }
+.kind-big .opt[aria-pressed="true"] .ph .ico { color: #fff; }
+/* Botón "Editar" en la esquina de la foto */
+button.pphoto, .hero-sim { position: relative; }
+.ph-edit { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 999px; background: rgba(255, 255, 255, .94); color: var(--text); font: 600 12.5px var(--font); box-shadow: 0 2px 10px rgba(0, 0, 0, .18); pointer-events: none; }
+.ph-edit .ico { width: 14px; height: 14px; }
+.hero-sim .ph-edit { top: 10px; bottom: auto; }
+button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96); }
+/* Menú pequeño de "⋯" */
+.dd-pop.menu { transform-origin: top right; min-width: 190px; padding: 5px; }
+.dd-pop.menu .dd-opt { justify-content: flex-start; gap: 10px; min-height: 42px; font-size: 14.5px; }
+.dd-pop.menu .dd-opt .ico { width: 16px; height: 16px; color: var(--text-2); }
+.dd-opt.danger, .dd-opt.danger .ico { color: #c0392b !important; }
+/* Ventanas tipo hoja: suben con la curva del celular */
+@media (max-width: 560px) {
+  .modal { transition: transform .42s cubic-bezier(.32, .72, 0, 1); will-change: transform; }
+  .overlay-bg { transition: opacity .3s ease; }
+}
+/* Filtro de pedidos deslizable */
+.seg.ofilter { position: relative; display: flex; width: 100%; overflow-x: auto; scrollbar-width: none; margin: 0 0 12px; scroll-snap-type: x proximity; }
+.seg.ofilter::-webkit-scrollbar { display: none; }
+.seg.ofilter button { position: relative; z-index: 1; flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 34px; padding: 0 12px; white-space: nowrap; scroll-snap-align: center; }
+.seg.ofilter button small { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .65; }
+.seg.ofilter button small:empty { display: none; }
+.seg.ofilter .pildora-movil { border-radius: var(--r-xs); }
+.wz-btns [data-next] { flex-grow: 1.5; }
+.wz-btns.one [data-next] { flex-grow: 1; }
+.wz .step-h .menu-tools, .wz .step-h .view-seg { margin: 0; flex: none; }
+.step-h h2 { font-size: clamp(18px, 5.4vw, 22px); white-space: nowrap; }
+.step-h .view-seg button { padding: 0 10px; }
+/* Los dos cuadros de "Elige cómo recibir tu pedido" quedan centrados en el espacio libre */
+.wz-in.kind-step { display: flex; flex-direction: column; min-height: 100%; }
+.wz-in.kind-step .kind-big { margin: auto 0; padding: 8px 0 24px; }
+.seg.ofilter button { flex: 1 0 auto; }
+/* Pantalla final de ordenar: más aire a los lados y arriba */
+.cfin { padding: 44px 24px calc(28px + env(safe-area-inset-bottom)); gap: 14px; }
+.cfin.has-back { padding-top: 64px; }
+.cfin-btns { margin-top: 10px; }
+.wz-in .confirm { gap: 12px; }
+.wz-body { padding-left: 20px; padding-right: 20px; }
+/* Filtro de pedidos: los cuatro del mismo tamaño siempre; el número va en una burbuja que no los estira */
+.seg.ofilter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
+.seg.ofilter button { flex: none; min-width: 0; padding: 0 4px; font-size: 12.5px; overflow: visible; }
+.seg.ofilter button small { position: absolute; top: -7px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #c0392b; color: #fff; font: 600 10.5px/18px var(--font); text-align: center; opacity: 1; box-shadow: 0 0 0 2px #fff; z-index: 2; }
+.seg.ofilter button small { top: -9px; right: -4px; }

@@ -32,7 +32,7 @@
   const DIAS_C = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.47-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.07c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.18-1.41-.08-.13-.28-.2-.57-.35M12.05 21.79h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88a9.82 9.82 0 0 1 6.99 2.9 9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88m8.41-18.3A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89a11.82 11.82 0 0 0-3.48-8.41z"/></svg>';
   const CHK = `<span class="chk">${icon('check', 14)}</span>`;
-  const LOGO = (cls) => `<img class="${cls}" src="${UI.BASE}/assets/img/logo.png" alt="" aria-hidden="true">`;
+  const LOGO = (cls) => `<img class="${cls}" src="${UI.BASE}/assets/img/logo.webp" alt="" aria-hidden="true">`;
   const waHref = (num, text) => `https://wa.me/${num}${text ? '?text=' + encodeURIComponent(text) : ''}`;
   const coords = () => { const m = String(S.maps_coords || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/); return m ? `${m[1]},${m[2]}` : ''; };
   const mapEmbed = () => (coords() ? `https://www.google.com/maps?q=${coords()}&z=17&output=embed&hl=es` : `https://www.google.com/maps?q=${encodeURIComponent(`${S.shop_name}, ${S.address}`)}&output=embed&hl=es`);
@@ -110,9 +110,16 @@
       safe(() => history[replace ? 'replaceState' : 'pushState']({ s: name, p: name === 'track' ? { code: trackCode } : null }, '', hash || location.href.split('#')[0]));
     }
   }
+  // Al ordenar, sólo se desliza el paso cuando de verdad no cabe; nada más se mueve (en iPhone la página de atrás rebotaba)
+  document.addEventListener('touchmove', (e) => {
+    if (document.body.dataset.s !== 'order' || e.touches.length > 1) return;
+    const b = $('#stepBody');
+    if (!b || !b.contains(e.target) || b.scrollHeight <= b.clientHeight + 1) e.preventDefault();
+  }, { passive: false });
   addEventListener('popstate', (e) => go(e.state?.s || 'home', { push: false, back: true, p: e.state?.p }));
   function goBack() {
-    if (history.state?.s && history.state.s !== 'home' && history.length > 1 && cur !== 'done') history.back();
+    if (cur === 'track' && result) go('done', { back: true, replace: true });
+    else if (history.state?.s && history.state.s !== 'home' && history.length > 1 && cur !== 'done') history.back();
     else go('home', { back: true });
   }
   function syncFab() {
@@ -196,8 +203,8 @@
     if (!box || !list.length) return;
     const paint = () => {
       const act = myOrders().filter((o) => ACTIVE.includes(o.status));
-      box.innerHTML = act.map((o) => `<button class="upcoming track-card" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 18)}
-        <span class="t"><b>Tu pedido · ${esc(STATUS[o.status])}</b><span>${money(o.total)} · ${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${esc(timeOf(o.created_at))}</span></span>${icon('chevron-right', 16)}</button>`).join('');
+      box.innerHTML = act.map((o) => `<button class="upcoming track-card" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 18)}
+        <span class="t"><b>Tu pedido · ${esc(STATUS[o.status])}</b><span>${money(o.total)} · ${o.kind === 'domicilio' ? 'Envío a domicilio' : 'Para recoger'} · ${esc(timeOf(o.created_at))}</span></span>${icon('chevron-right', 16)}</button>`).join('');
     };
     paint();
     for (const o of list) {
@@ -215,10 +222,10 @@
   // ---------- Ver menú (pantalla aparte) ----------
   // El cliente elige cómo verlo: en casillas (fotos grandes) o en lista; se recuerda
   const STORE_VIEW = 'donchuy.vista';
-  let view = readJSON(STORE_VIEW, 'grid') === 'list' ? 'list' : 'grid';
+  let view = readJSON(STORE_VIEW, 'list') === 'grid' ? 'grid' : 'list';
   const viewToggle = () => `<div class="seg view-seg" role="group" aria-label="Ver como">
-      <button type="button" data-view="grid" class="${view === 'grid' ? 'on' : ''}" aria-pressed="${view === 'grid'}">${icon('layout-list', 15)} Casillas</button>
-      <button type="button" data-view="list" class="${view === 'list' ? 'on' : ''}" aria-pressed="${view === 'list'}">${icon('list', 15)} Lista</button></div>`;
+      <button type="button" data-view="list" class="${view === 'list' ? 'on' : ''}" aria-pressed="${view === 'list'}">${icon('list', 15)} Lista</button>
+      <button type="button" data-view="grid" class="${view === 'grid' ? 'on' : ''}" aria-pressed="${view === 'grid'}">${icon('layout-list', 15)} Casillas</button></div>`;
   /** Un producto del menú: en casillas o en renglón; con − n + cuando se está ordenando. */
   function item(p, ordering) {
     const q = ordering ? od.cart[p.id] || 0 : 0;
@@ -282,8 +289,9 @@
       <div class="wz-body" id="stepBody"></div>
       <div class="wz-foot">
         <div class="wz-prog" aria-hidden="true"></div>
-        <div class="wz-btns">
-          <button class="btn btn-xl" type="button" data-prev>${icon('chevron-left')} Regresar</button>
+        <div class="wz-tot" data-tot hidden><span data-totl>Tu pedido</span><b data-totv></b></div>
+        <div class="wz-btns one">
+          <button class="btn btn-xl wz-back" type="button" data-prev>${icon('chevron-left')} Regresar</button>
           <button class="btn btn-primary btn-xl" type="button" data-next>Siguiente</button>
         </div>
       </div>`;
@@ -295,10 +303,13 @@
     if (od.step >= steps().length) od.step = steps().length - 1;
     body.querySelectorAll('.wz-in.leaving').forEach((x) => x.remove());
     const old = body.querySelector('.wz-in');
-    if (old && dir) UI.slideOut(old, dir, { abs: true, done: () => old.remove() });
-    else old?.remove();
+    if (old && dir) {
+      UI.slideOut(old, dir, { abs: true, done: () => old.remove() });
+      // Lo que sale no alarga el paso (si no, aparece un scroll que no hace falta)
+      Object.assign(old.style, { maxHeight: body.clientHeight + 'px', overflow: 'hidden' });
+    } else old?.remove();
     const inner = document.createElement('div');
-    inner.className = 'wz-in';
+    inner.className = 'wz-in' + (stepName() === 'entrega' ? ' kind-step' : '');
     inner.innerHTML = { menu: stepMenu, entrega: stepKind, direccion: stepAddress, datos: stepData, confirmar: stepConfirm }[stepName()]();
     body.appendChild(inner);
     body.scrollTop = 0;
@@ -315,7 +326,15 @@
     const next = $('[data-next]');
     next.disabled = !okStep();
     const last = n === st.length - 1;
-    next.innerHTML = last ? `${icon('check')} Confirmar orden` : n === 0 && count() ? `Siguiente · ${money(subtotal())}` : `Siguiente ${icon('chevron-right')}`;
+    next.innerHTML = last ? `${icon('check')} Confirmar orden` : `Siguiente ${icon('chevron-right')}`;
+    $('.wz-btns').classList.toggle('one', n === 0);
+    // El total, afuera del botón (con envío sumado si ya tiene precio)
+    const f = fee(), tot = $('[data-tot]');
+    tot.hidden = !count();
+    $('[data-totl]').textContent = od.kind === 'domicilio' && n > 1 ? 'Total' : 'Tu pedido';
+    const txt = money(subtotal() + (n > 1 ? f || 0 : 0)) + (n > 1 && od.kind === 'domicilio' && f === null ? ' + envío' : '');
+    const tv = $('[data-totv]');
+    if (tv.textContent !== txt) { tv.textContent = txt; if (!UI.reduceMotion) tv.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
   }
   function goStep(n) {
     const dir = n > od.step ? 1 : -1;
@@ -325,22 +344,20 @@
 
   // 1. Qué quieres (en casillas o en lista)
   function stepMenu() {
-    return `<h2>¿Qué se te antoja?</h2><p class="lead">Elige la cantidad de cada cosa.</p>
-      <div class="menu-tools">${viewToggle()}</div>
-      <div data-qbox>${menuList(true)}</div>
-      <p class="svc-total" data-cartsum>${cartSum()}</p>`;
+    return `<div class="step-h"><h2>¿Qué se te antoja?</h2>${viewToggle()}</div>
+      <div data-qbox>${menuList(true)}</div>`;
   }
   const cartSum = () => (count() ? `${count()} ${count() === 1 ? 'producto' : 'productos'} · <b>${money(subtotal())}</b>` : 'Toca + para agregar.');
   // 2. Recoger o a domicilio
   function stepKind() {
     const minTxt = +S.min_delivery > 0 ? ` · mínimo ${money(S.min_delivery)}` : '';
     const under = deliveryOn() && +S.min_delivery > 0 && subtotal() < +S.min_delivery;
-    return `<h2>¿Cómo lo quieres?</h2><p class="lead">Elige cómo recibir tu pedido.</p>
-      <div class="opts">
-        <button class="opt kind" type="button" data-kind="recoger" aria-pressed="${od.kind === 'recoger'}"><span class="ph">${icon('store', 22)}</span>
+    return `<h2>Elige cómo recibir tu pedido</h2>
+      <div class="kind-big">
+        <button class="opt kind" type="button" data-kind="recoger" aria-pressed="${od.kind === 'recoger'}"><span class="ph">${icon('store', 34)}</span>
           <span class="t"><b>Paso a recogerlo</b><small>Listo en ${esc(S.eta_pickup || '15 a 20 min')} · sin costo</small></span>${CHK}</button>
-        <button class="opt kind" type="button" data-kind="domicilio" aria-pressed="${od.kind === 'domicilio'}" ${deliveryOn() ? '' : 'disabled'}><span class="ph">${icon('truck', 22)}</span>
-          <span class="t"><b>A domicilio</b><small>${deliveryOn()
+        <button class="opt kind" type="button" data-kind="domicilio" aria-pressed="${od.kind === 'domicilio'}" ${deliveryOn() ? '' : 'disabled'}><span class="ph">${icon('moto', 34)}</span>
+          <span class="t"><b>Envío a domicilio</b><small>${deliveryOn()
             ? `Llega en ${esc(S.eta_delivery || '30 a 45 min')} · ${feeKnown() ? (+S.delivery_fee ? `envío ${money(S.delivery_fee)}` : 'envío gratis') : 'envío por confirmar'}${minTxt}`
             : 'No disponible por ahora'}</small></span>${CHK}</button>
       </div>
@@ -386,19 +403,20 @@
       <div class="confirm">
         <section class="cf-box"><div class="cf-h"><b>Tu pedido</b><button class="mini-link" type="button" data-edit="menu">Cambiar</button></div>
           <ul class="cf-items">${items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.p.name)}${x.p.unit ? ` <small>(${esc(x.p.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul></section>
-        <section class="cf-box"><div class="cf-h"><b>${od.kind === 'domicilio' ? 'A domicilio' : 'Paso a recogerlo'}</b><button class="mini-link" type="button" data-edit="${od.kind === 'domicilio' ? 'direccion' : 'entrega'}">Cambiar</button></div>
+        <section class="cf-box"><div class="cf-h"><b>${od.kind === 'domicilio' ? 'Envío a domicilio' : 'Paso a recogerlo'}</b><button class="mini-link" type="button" data-edit="${od.kind === 'domicilio' ? 'direccion' : 'entrega'}">Cambiar</button></div>
           ${od.kind === 'domicilio'
             ? `<p>${icon('map-pin', 14)} <span class="ad">${esc(fullAddress())}${od.ref.trim() ? `<small>${esc(od.ref.trim())}</small>` : ''}${od.location ? '<small>Con tu ubicación</small>' : ''}</span></p><p class="muted">Llega en ${esc(S.eta_delivery || '30 a 45 min')} aprox.</p>`
             : `<p>${icon('store', 14)} ${esc(S.address || S.shop_name)}</p><p class="muted">Listo en ${esc(S.eta_pickup || '15 a 20 min')} aprox.</p>`}</section>
         <section class="cf-box"><div class="cf-h"><b>Tus datos</b><button class="mini-link" type="button" data-edit="datos">Cambiar</button></div>
           <p>${esc(od.name.trim())} · ${esc(phoneFmt(od.phone))}</p>${od.notes.trim() ? `<p class="muted">Notas: ${esc(od.notes.trim())}</p>` : ''}</section>
         <dl class="cf-tot">
-          <div><dt>Productos</dt><dd>${money(subtotal())}</dd></div>
+          <div><dt>Pedido</dt><dd>${money(subtotal())}</dd></div>
           ${od.kind === 'domicilio' ? `<div><dt>Envío</dt><dd>${f === null ? 'Por confirmar' : f ? money(f) : 'Gratis'}</dd></div>` : ''}
           <div class="tot"><dt>Total</dt><dd>${money(subtotal() + (f || 0))}${f === null ? ' <small>+ envío</small>' : ''}</dd></div>
         </dl>
       </div>`;
-  }  const phoneHint = (n) => (n === 0 ? ['Mínimo 10 dígitos. Si no es de México, agrega la lada de tu país.', '']
+  }
+  const phoneHint = (n) => (n === 0 ? ['Mínimo 10 dígitos. Si no es de México, agrega la lada de tu país.', '']
     : n < 10 ? [`Faltan ${10 - n} ${10 - n === 1 ? 'dígito' : 'dígitos'}`, ''] : n <= 15 ? ['Listo', 'ok'] : ['Máximo 15 dígitos', 'err']);
   function bindData() {
     const f = $('#dataForm');
@@ -462,7 +480,7 @@
   const itemsText = (o) => o.items.map((x) => `${x.qty} ${x.name}`).join(', ');
   function renderDone(el) {
     const o = result;
-    const text = `Hola, soy ${o.name}. Hice el pedido ${o.code}: ${itemsText(o)}. Total ${money(o.total)}${o.delivery_fee === null ? ' + envío' : ''}. ${o.kind === 'domicilio' ? 'A domicilio: ' + o.address : 'Paso a recogerlo.'}`;
+    const text = `Hola, soy ${o.name}. Hice el pedido ${o.code}: ${itemsText(o)}. Total ${money(o.total)}${o.delivery_fee === null ? ' + envío' : ''}. ${o.kind === 'domicilio' ? 'Envío a domicilio: ' + o.address : 'Paso a recogerlo.'}`;
     el.innerHTML = `<div class="cfin">
       <svg class="check-anim" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M27 43l10 10 20-21"/></svg>
       <h2>Pedido recibido</h2>
@@ -470,7 +488,7 @@
       <dl class="sum">
         <div><dt>Pedido</dt><dd class="tnum">#${esc(o.code)}</dd></div>
         <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
-        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `A domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `Envío a domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
         <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
       </dl>
       <div class="cfin-btns">
@@ -511,13 +529,13 @@
     const head = cancelled ? 'Pedido cancelado' : o.status === 'entregado' ? (o.kind === 'domicilio' ? '¡Entregado! Buen provecho' : '¡Recogido! Buen provecho')
       : o.status === 'listo' ? '¡Tu pedido está listo!' : o.status === 'en_camino' ? 'Tu pedido va en camino' : o.status === 'preparando' ? 'Estamos preparando tu pedido' : 'Recibimos tu pedido';
     $('[data-tbody]').innerHTML = `
-      <span class="cfin-ic">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 28)}</span>
+      <span class="cfin-ic">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 28)}</span>
       <h2>${head}</h2>
       ${cancelled ? '' : `<ol class="tsteps">${flow.map((s, i) => `<li class="${i < at ? 'dn' : i === at ? 'on' : ''}"><i>${i < at ? icon('check', 12) : ''}</i><span>${label(s)}</span></li>`).join('')}</ol>`}
       <dl class="sum">
         <div><dt>Pedido</dt><dd class="tnum">#${esc(o.code)} · ${esc(timeOf(o.created_at))}</dd></div>
         <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
-        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `A domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `Envío a domicilio · ${esc(o.address)}` : 'Paso a recogerlo'}</dd></div>
         <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
       </dl>
       <div class="cfin-btns">
@@ -555,7 +573,7 @@
       $('[data-lookup] [name=phone]').blur();
       const act = r.orders.find((o) => ACTIVE.includes(o.status));
       if (act || r.orders.length === 1) return go('track', { p: { code: (act || r.orders[0]).code } });
-      box.innerHTML = `<div class="lk-list">${r.orders.map((o) => `<button class="upcoming" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'truck' : 'bag', 18)}
+      box.innerHTML = `<div class="lk-list">${r.orders.map((o) => `<button class="upcoming" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 18)}
         <span class="t"><b>#${esc(o.code)} · ${esc(STATUS[o.status])}</b><span>${money(o.total)} · ${esc(timeOf(o.created_at))}</span></span>${icon('chevron-right', 16)}</button>`).join('')}</div>`;
     } catch (err) { box.innerHTML = `<p class="lk-msg">${esc(err.message)}</p>`; }
     finally { if (btn.isConnected) btn.disabled = false; }
@@ -589,7 +607,7 @@
       return go('order');
     }
     const tr = t.closest('[data-track]');
-    if (tr) return go('track', { p: { code: tr.dataset.track }, replace: cur === 'done' });
+    if (tr) return go('track', { p: { code: tr.dataset.track } });
     if (t.closest('[data-back]')) return goBack();
     if (t.closest('[data-install]')) return UI.app.install();
     if (t.closest('[data-tipx]')) { saveJSON(STORE_TIP, true); t.closest('.itip').remove(); return; }
@@ -618,7 +636,7 @@
       const row = $(`[data-q="${id}"]`);
       row.outerHTML = item(P.find((p) => p.id === id), true);
       $(`[data-q="${id}"]`)?.animate([{ transform: 'scale(.985)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
-      $('[data-cartsum]').innerHTML = cartSum();
+      $('[data-cartsum]')?.replaceChildren();
       syncBar();
       return;
     }

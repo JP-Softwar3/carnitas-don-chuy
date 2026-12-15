@@ -1,7 +1,7 @@
 /* Service worker de Carnitas Don Chuy: permite instalar la página como app (iPhone y Android)
    y abrirla sin conexión con lo último que se vio. Los datos (/api/) siempre
    se piden en vivo. */
-const CACHE = 'donchuy-v1';
+const CACHE = 'donchuy-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -16,6 +16,18 @@ self.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
+  // Fotos del menú y portada (nombre único: nunca cambian) y el logo: salen de lo guardado al instante
+  const photo = u.pathname.includes('/storage/v1/object/public/');
+  if (photo || (u.origin === location.origin && u.pathname.includes('/assets/img/'))) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(r);
+      const net = fetch(r).then((res) => { if (res.ok || res.type === 'opaque') c.put(r, res.clone()).catch(() => {}); return res; });
+      if (hit) { if (!photo) e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    })());
+    return;
+  }
   if (u.origin !== location.origin || u.pathname.includes('/api/')) return;
   // Archivos con versión (?v=…) nunca cambian: salen de lo guardado al instante
   if (/[?&]v=\d+/.test(u.search)) {

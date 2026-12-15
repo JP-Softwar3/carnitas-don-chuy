@@ -137,7 +137,7 @@
     });
   }
   const loginForm = (msg = '') => form(`<form class="sb-card" novalidate autocomplete="on">
-      <img class="sb-mark" src="assets/img/logo.png" alt="">
+      <img class="sb-mark" src="assets/img/logo.webp" alt="">
       <h1>Panel de Don Chuy</h1>
       <p class="sb-sub">Entra con tu usuario y contraseña.</p>
       ${field('username', 'Usuario', 'text', `autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(lastUser())}"`)}
@@ -150,7 +150,7 @@
     return callJson('auth/login', { username: f.username.value.trim(), password: f.password.value });
   });
   const setupForm = () => form(`<form class="sb-card" novalidate>
-      <img class="sb-mark" src="assets/img/logo.png" alt="">
+      <img class="sb-mark" src="assets/img/logo.webp" alt="">
       <h1>Crea tu acceso</h1>
       <p class="sb-sub">Es la primera vez que se abre el panel. Elige el usuario y la contraseña del administrador.</p>
       ${field('name', 'Tu nombre', 'text', 'autocomplete="name" maxlength="100"')}

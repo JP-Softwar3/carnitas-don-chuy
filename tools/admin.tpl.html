@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   {{WATCH}}
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>Panel · Carnitas Don Chuy</title>
   <link rel="icon" href="assets/img/favicon.png" type="image/png">
@@ -29,13 +29,14 @@
   <!-- Pedidos: apartado propio (botón grande del centro); sólo los que esperan, el más viejo arriba -->
   <section class="section orders-page" data-section="orders">
     <header class="dash-head">
-      <img class="brand-mark" src="assets/img/logo.png" alt="">
+      <img class="brand-mark" src="assets/img/logo.webp" alt="">
       <div class="t"><b>Pedidos</b><small><span id="shopName"></span> · <span id="homeDate"></span></small></div>
     </header>
     <div class="orders-head">
       <span class="shop-state" id="shopState"></span>
       <small id="ordersCount"></small>
     </div>
+    <div class="seg ofilter" id="ordersFilter" role="tablist" aria-label="Filtrar pedidos"></div>
     <div class="olist" id="ordersList"></div>
   </section>
 
