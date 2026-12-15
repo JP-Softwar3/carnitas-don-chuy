@@ -486,10 +486,10 @@
       <h2>Pedido recibido</h2>
       <p class="cfin-p">${o.kind === 'domicilio' ? `Llega en ${esc(o.eta || '30 a 45 min')} aprox.` : `Estará listo en ${esc(o.eta || '15 a 20 min')} aprox.`} Te escribiremos si hace falta algo.</p>
       <dl class="sum">
-        <div><dt>Productos</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
-        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? `Envío a domicilio<small>${esc(o.address)}</small>` : 'Paso a recogerlo'}</dd></div>
-        <div><dt>Tus datos</dt><dd>${esc(o.name)}<small>${esc(phoneFmt(o.phone))}</small></dd></div>
-        <div><dt>Total</dt><dd><b>${money(o.total)}</b>${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
+        <div><dt>Orden</dt><dd>${o.items.map((x) => `${x.qty} × ${esc(x.name)}`).join('<br>')}</dd></div>
+        <div><dt>Entrega</dt><dd>${o.kind === 'domicilio' ? 'Envío a domicilio' : 'Paso a recogerlo'}</dd></div>
+        <div><dt>Tus datos</dt><dd>${esc(phoneFmt(o.phone))}${o.kind === 'domicilio' ? `<small>${esc(o.address)}</small>` : ''}</dd></div>
+        <div><dt>Total</dt><dd>${money(o.total)}${o.delivery_fee === null ? ' + envío' : ''}</dd></div>
       </dl>
       <div class="cfin-btns">
         ${S.whatsapp ? `<a class="btn btn-wa btn-xl btn-block" href="${esc(waHref(S.whatsapp, text))}" target="_blank" rel="noopener">${WA} Enviar WhatsApp</a>` : ''}
