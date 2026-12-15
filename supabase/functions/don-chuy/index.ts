@@ -360,9 +360,9 @@ async function adminOrders() {
 /** Archivo de un día (hora de Hermosillo): pedidos entregados y cancelados, con lo vendido. */
 async function archive(day) {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) ? day : today();
-  const list = await sql`select * from orders where status in ('entregado','cancelado')
+  const list = await sql`select * from orders where status = 'entregado'
     and (updated_at at time zone ${TZ})::date = ${d}::date order by updated_at desc limit 500`;
-  const done = list.filter((o) => o.status === 'entregado');
+  const done = list;
   const byItem = new Map();
   for (const o of done) for (const it of o.items) {
     const x = byItem.get(it.name) || { name: it.name, unit: it.unit || '', qty: 0, total: 0 };
@@ -371,11 +371,11 @@ async function archive(day) {
   }
   // Días con movimiento (para moverse entre fechas)
   const days = (await sql`select distinct (updated_at at time zone ${TZ})::date::text as d from orders
-    where status in ('entregado','cancelado') order by d desc limit 120`).map((r) => r.d);
+    where status = 'entregado' order by d desc limit 120`).map((r) => r.d);
   return {
     ok: true, day: d, today: today(), days, orders: list.map((o) => orderJson(o, true)),
     summary: {
-      delivered: done.length, cancelled: list.length - done.length,
+      delivered: done.length,
       sales: money(done.reduce((t, o) => t + Number(o.total), 0)),
       delivery: money(done.reduce((t, o) => t + Number(o.delivery_fee || 0), 0)),
       items: [...byItem.values()].sort((a, b) => b.total - a.total),
@@ -389,6 +389,12 @@ async function adminRoute(method, path, body, q, me) {
   if (method === 'POST' && m) {
     const st = String(body.status || '');
     if (!STATUSES.includes(st)) throw err('Estado no válido.', 422);
+    // Cancelado: el pedido se borra de la base (sus datos no se guardan)
+    if (st === 'cancelado') {
+      const [o] = await sql`delete from orders where id = ${+m[1]} returning id`;
+      if (!o) throw err('Ese pedido ya no existe.', 404);
+      return { ok: true, deleted: true };
+    }
     const [o] = await sql`update orders set status = ${st}, updated_at = now() where id = ${+m[1]} returning *`;
     if (!o) throw err('Ese pedido ya no existe.', 404);
     return { ok: true, order: orderJson(o, true) };
@@ -488,10 +494,11 @@ async function route(req, method, path, q, body) {
   }
   let m = path.match(/^order\/([A-Za-z0-9]+)\/cancel$/);
   if (method === 'POST' && m) {
-    const [o] = await sql`update orders set status = 'cancelado', updated_at = now() where code = ${m[1].toUpperCase()} and status = 'nuevo' returning *`;
+    // El pedido cancelado se borra: ya no aparece al buscarlo con el teléfono
+    const [o] = await sql`delete from orders where code = ${m[1].toUpperCase()} and status = 'nuevo' returning id, name, total`;
     if (!o) throw err('Tu pedido ya se está preparando y no se puede cancelar en línea. Llámanos, por favor.', 422);
     await pushAll({ title: 'Pedido cancelado', body: `${o.name} · $${Number(o.total)} · lo canceló el cliente`, tag: 'pedido-' + o.id, url: './admin' }).catch(() => {});
-    return { ok: true, order: orderJson(o) };
+    return { ok: true, cancelled: true };
   }
   // ----- Panel: sólo con sesión de administrador -----
   if (path === 'boot/panel' || path.startsWith('admin/')) {

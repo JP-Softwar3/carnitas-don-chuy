@@ -26,11 +26,11 @@
 <body data-base="." class="dc">
 <main class="app">
 
-  <!-- Pedidos: sólo los que esperan, el más viejo arriba -->
-  <section class="section" data-section="orders">
+  <!-- Pedidos: apartado propio (botón grande del centro); sólo los que esperan, el más viejo arriba -->
+  <section class="section orders-page" data-section="orders">
     <header class="dash-head">
       <img class="brand-mark" src="assets/img/logo.png" alt="">
-      <div class="t"><b id="shopName">&nbsp;</b><small id="homeDate">&nbsp;</small></div>
+      <div class="t"><b>Pedidos</b><small><span id="shopName"></span> · <span id="homeDate"></span></small></div>
     </header>
     <div class="orders-head">
       <span class="shop-state" id="shopState"></span>
@@ -59,6 +59,12 @@
     <div id="archiveBody"></div>
   </section>
 
+  <!-- Compartir: enlace y QR para pedir -->
+  <section class="section" data-section="share" hidden>
+    <div class="sec-title"><div><h1>Compartir</h1><p>Enlace y código QR para que tus clientes pidan</p></div></div>
+    <div id="shareBody"></div>
+  </section>
+
   <!-- Ajustes -->
   <section class="section" data-section="settings" hidden>
     <div class="sec-title"><div><h1>Ajustes</h1><p>Pedidos, horario y datos del negocio</p></div></div>
@@ -66,11 +72,15 @@
   </section>
 </main>
 
-<nav class="bottom-nav four" aria-label="Secciones">
+<nav class="bottom-nav" aria-label="Secciones">
   <div class="pg" id="nav">
-    <button class="nav-item on" type="button" data-nav="orders">{{icon:bag}}Pedidos<span class="nav-badge" id="navBadge" hidden></span></button>
     <button class="nav-item" type="button" data-nav="menu">{{icon:utensils}}Menú</button>
     <button class="nav-item" type="button" data-nav="archive">{{icon:receipt}}Archivo</button>
+    <div class="nav-center-wrap">
+      <button class="nav-center on" type="button" data-nav="orders" aria-label="Pedidos">{{icon:bag}}<span class="nav-badge" id="navBadge" hidden></span></button>
+      <small>Pedidos</small>
+    </div>
+    <button class="nav-item" type="button" data-nav="share">{{icon:qr}}Compartir</button>
     <button class="nav-item" type="button" data-nav="settings">{{icon:sliders}}Ajustes</button>
   </div>
 </nav>

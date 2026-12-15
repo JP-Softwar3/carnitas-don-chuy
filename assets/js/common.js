@@ -100,7 +100,7 @@
       else location.href = BASE + '/admin/login';
     }
     if (!res.ok || !data || data.ok === false) {
-      throw new Error(data?.error || 'Ocurrió un error inesperado. Intenta de nuevo.');
+      throw Object.assign(new Error(data?.error || 'Ocurrió un error inesperado. Intenta de nuevo.'), { status: res.status });
     }
     return data;
   }

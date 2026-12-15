@@ -22,6 +22,9 @@
   const state = {
     section: 'orders', settings: BOOT.settings, products: BOOT.products, orders: BOOT.active || [], lastId: BOOT.last_id || 0,
     archiveDay: BOOT.today, push: false, editing: null,
+    // Cancelados: el pedido se borra de la base; aquí sólo queda el aviso "Cancelado" hasta quitarlo
+    cancelled: (() => { try { return JSON.parse(sessionStorage.getItem('donchuy.cancelados')) || []; } catch { return []; } })(),
+    handled: new Set(), // pedidos que este teléfono acaba de entregar o cancelar
   };
 
   // =====================================================================
@@ -64,13 +67,22 @@
     const box = $('#ordersList');
     const list = state.orders;
     $('#ordersCount').textContent = list.length ? `${list.length} ${list.length === 1 ? 'pedido espera' : 'pedidos esperan'}` : '';
-    box.innerHTML = list.length ? list.map(orderCard).join('')
-      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Los entregados se van al Archivo.</small></div>`;
+    const gone = state.cancelled.map((c) => `<div class="ocard cancelled" data-cid="${c.id}"><span class="oc-x">${icon('ban', 15)} Cancelado</span>`
+      + `<span class="t"><b>${esc(c.name)}</b><small>#${esc(c.code)} · ${money(c.total)} · ${c.by === 'cliente' ? 'lo canceló el cliente' : 'cancelado aquí'}</small></span>`
+      + `<button class="icon-btn sm" type="button" data-dismiss="${c.id}" aria-label="Quitar">${icon('x', 15)}</button></div>`).join('');
+    box.innerHTML = gone + (list.length ? list.map(orderCard).join('')
+      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Los entregados se van al Archivo.</small></div>`);
     const badge = $('#navBadge');
     const nuevos = list.filter((o) => o.status === 'nuevo').length;
     badge.hidden = !nuevos;
     badge.textContent = nuevos > 99 ? '99+' : nuevos;
     paintShopState();
+  }
+  function addCancelled(o, by) {
+    if (state.cancelled.some((c) => c.id === o.id)) return;
+    state.cancelled.unshift({ id: o.id, name: o.name, code: o.code, total: o.total, by });
+    state.cancelled = state.cancelled.slice(0, 20);
+    try { sessionStorage.setItem('donchuy.cancelados', JSON.stringify(state.cancelled)); } catch { /* sin almacenamiento */ }
   }
   function paintShopState() {
     const s = state.settings;
@@ -89,6 +101,11 @@
       const d = await api('/api/admin/orders');
       if (seq !== loadSeq) return;
       const fresh = d.active.filter((o) => o.id > state.lastId);
+      const ids = new Set(d.active.map((o) => o.id));
+      state.orders.filter((o) => !ids.has(o.id) && !state.handled.has(o.id)).forEach((o) => {
+        addCancelled(o, 'cliente');
+        toast(`Pedido cancelado por el cliente · ${o.name}`, 'accent', 8000);
+      });
       state.orders = d.active;
       if (state.lastId && fresh.length) {
         fresh.forEach((o) => toast(`Nuevo pedido · ${o.name} · ${money(o.total)}`, 'accent', 8000));
@@ -104,26 +121,35 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadOrders(); });
 
   $('#ordersList').addEventListener('click', async (e) => {
+    const dm = e.target.closest('[data-dismiss]');
+    if (dm) {
+      state.cancelled = state.cancelled.filter((c) => c.id !== +dm.dataset.dismiss);
+      try { sessionStorage.setItem('donchuy.cancelados', JSON.stringify(state.cancelled)); } catch { /* sin almacenamiento */ }
+      const row = dm.closest('.ocard');
+      if (reduceMotion) renderOrders(); else row.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(30%)' }], { duration: 220, easing: 'ease-in' }).onfinish = renderOrders;
+      return;
+    }
     const b = e.target.closest('[data-st]');
     if (!b) return;
     const card = b.closest('[data-oid]');
     const o = state.orders.find((x) => x.id === +card.dataset.oid);
     if (!o) return;
     const st = b.dataset.st;
-    if (st === 'cancelado' && !(await confirmDialog(`El pedido de ${o.name} se cancela y pasa al archivo.`, { title: '¿Cancelar el pedido?', ok: 'Sí, cancelar', danger: true }))) return;
+    if (st === 'cancelado' && !(await confirmDialog(`El pedido de ${o.name} se cancela y se borra. No se puede deshacer.`, { title: '¿Cancelar el pedido?', ok: 'Sí, cancelar', danger: true }))) return;
     b.disabled = true;
     const prev = o.status;
     try {
       const r = await api(`/api/admin/orders/${o.id}/status`, { body: { status: st } });
       const done = st === 'entregado' || st === 'cancelado';
+      if (done) state.handled.add(o.id);
       const undo = { label: 'Deshacer', run: async () => { await api(`/api/admin/orders/${o.id}/status`, { body: { status: prev } }).catch((er) => toast(er.message, 'error')); loadOrders(); } };
       if (done) {
         // Se va al archivo con una salida suave
         const h = card.offsetHeight;
-        const finish = () => { state.orders = state.orders.filter((x) => x.id !== o.id); renderOrders(); };
+        const finish = () => { state.orders = state.orders.filter((x) => x.id !== o.id); if (st === 'cancelado') addCancelled(o, 'negocio'); renderOrders(); };
         if (reduceMotion) finish();
         else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = finish;
-        toast(st === 'entregado' ? 'Entregado · se guardó en el Archivo' : 'Pedido cancelado · está en el Archivo', 'ok', 6000, undo);
+        if (st === 'entregado') toast('Entregado · se guardó en el Archivo', 'ok', 6000, undo); else toast('Pedido cancelado y borrado', 'ok', 5000);
       } else {
         Object.assign(o, r.order);
         const fresh = document.createElement('div');
@@ -395,7 +421,6 @@
       <div class="arch-stats">
         <div class="stat"><b>${money(s.sales)}</b><small>Vendido</small></div>
         <div class="stat"><b>${s.delivered}</b><small>${s.delivered === 1 ? 'Pedido entregado' : 'Pedidos entregados'}</small></div>
-        ${s.cancelled ? `<div class="stat"><b>${s.cancelled}</b><small>${s.cancelled === 1 ? 'Cancelado' : 'Cancelados'}</small></div>` : ''}
       </div>
       ${s.items.length ? `<section class="card panel"><div class="section-t">Lo que se vendió</div>
         <ul class="arch-items">${s.items.map((x) => `<li><b>${x.qty}</b><span>${esc(x.name)}${x.unit ? ` <small>${esc(x.unit)}</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}
@@ -403,11 +428,11 @@
       <section class="card panel"><div class="section-t">Pedidos</div>
         ${d.orders.length ? `<ul class="arch-list">${d.orders.map((o) => `<li class="${o.status}">
           <details><summary><span class="tm">${esc(timeOf(o.updated_at))}</span>
-            <span class="t"><b>${esc(o.name)}</b><small>${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${o.items.reduce((t, x) => t + x.qty, 0)} productos${o.status === 'cancelado' ? ' · Cancelado' : ''}</small></span>
+            <span class="t"><b>${esc(o.name)}</b><small>${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${o.items.reduce((t, x) => t + x.qty, 0)} productos</small></span>
             <em>${money(o.total)}</em></summary>
             <div class="arch-det">
               <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''} · ${money(x.price)}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
-              <p><b>Pedido</b> #${esc(o.code)} · llegó ${esc(timeOf(o.created_at))}, ${o.status === 'cancelado' ? 'cancelado' : 'entregado'} ${esc(timeOf(o.updated_at))}</p>
+              <p><b>Pedido</b> #${esc(o.code)} · llegó ${esc(timeOf(o.created_at))}, entregado ${esc(timeOf(o.updated_at))}</p>
               <p><b>Cliente</b> ${esc(o.name)} · <a href="tel:${esc(digits(o.phone))}">${esc(phoneFmt(o.phone))}</a></p>
               ${o.kind === 'domicilio' ? `<p><b>Dirección</b> ${esc(o.address)}${o.address_ref ? ' · ' + esc(o.address_ref) : ''}</p>` : ''}
               ${o.delivery_fee ? `<p><b>Envío</b> ${money(o.delivery_fee)}</p>` : ''}
@@ -479,16 +504,6 @@
         <label class="field"><span>Texto de la portada</span><input name="tagline" value="${esc(s.tagline)}" maxlength="120" placeholder="Ej. Carnitas y chicharrones, recién hechos."></label>
       </div>
       <div class="card panel form">
-        <div class="section-t">Compartir</div>
-        <label class="field"><span>Enlace para pedir</span><input value="${esc(url)}" readonly data-link></label>
-        <div class="row2">
-          <button class="btn btn-primary" type="button" data-copy>${icon('copy', 15)} Copiar enlace</button>
-          ${UI.waBtn('https://wa.me/?text=' + encodeURIComponent(`Haz tu pedido en ${s.shop_name}: ${url}`), 'Enviar por WhatsApp', '', '')}
-        </div>
-        <div class="qr-mini"><div class="qr" data-qr></div><div><p>Imprímelo para el mostrador. Al escanearlo se abre la página para pedir.</p>
-          <button class="btn btn-sm" type="button" data-dlqr>${icon('download', 14)} Descargar QR</button></div></div>
-      </div>
-      <div class="card panel form">
         <div class="section-t">Notificaciones</div>
         <label class="switch"><input type="checkbox" data-notif><i></i>Avisos en este teléfono</label>
         <p class="field-note" data-notifnote></p>
@@ -509,7 +524,6 @@
     const f = $('#sForm');
     enhanceSelects(f);
     bindHero(f);
-    bindShare(f, url);
     bindNotify(f);
     $('[data-install]', f)?.addEventListener('click', () => UI.app.install());
     $$('.day-chips .chip', f).forEach((c) => c.addEventListener('click', () => { c.classList.toggle('on'); c.setAttribute('aria-pressed', String(c.classList.contains('on'))); }));
@@ -565,21 +579,40 @@
     rm.addEventListener('click', () => send({ remove: true }, 'Imagen quitada'));
     paint();
   }
-  function bindShare(f, url) {
-    const box = $('[data-qr]', f);
+  // =====================================================================
+  //  Compartir: enlace y QR para pedir
+  // =====================================================================
+  function renderShare() {
+    const url = BOOT.menuUrl;
+    const s = state.settings;
+    const box = $('#shareBody');
+    box.innerHTML = `<div class="enter share-grid">
+      <div class="card panel form">
+        <label class="field"><span>Enlace para pedir</span><input value="${esc(url)}" readonly data-link></label>
+        <div class="row2">
+          <button class="btn btn-primary" type="button" data-copy>${icon('copy', 15)} Copiar enlace</button>
+          ${UI.waBtn('https://wa.me/?text=' + encodeURIComponent(`Haz tu pedido en ${s.shop_name}: ${url}`), 'Enviar por WhatsApp', '', '')}
+        </div>
+        <a class="mini-link" href="${esc(url)}" target="_blank" rel="noopener">Ver la página como cliente</a>
+      </div>
+      <div class="card panel qr-card">
+        <div class="qr" data-qr></div>
+        <p>Imprímelo para el mostrador. Al escanearlo se abre la página para pedir.</p>
+        <button class="btn" type="button" data-dlqr>${icon('download', 15)} Descargar QR</button>
+      </div></div>`;
+    const qbox = $('[data-qr]', box);
     if (typeof window.qrcode === 'function') {
       const q = window.qrcode(0, 'M');
       q.addData(url);
       q.make();
-      box.innerHTML = q.createSvgTag({ cellSize: 5, margin: 1, scalable: true, alt: 'Código QR para pedir' });
-      $('[data-dlqr]', f).addEventListener('click', () => { const a = document.createElement('a'); a.href = q.createDataURL(12, 4); a.download = 'qr-pedidos-don-chuy.gif'; a.click(); });
-    }
-    $('[data-link]', f).addEventListener('focus', (e) => e.target.select());
-    $('[data-copy]', f).addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch { $('[data-link]', f).select(); toast('Selecciona y copia el enlace.', 'info'); }
+      qbox.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true, alt: 'Código QR para pedir' });
+      $('[data-dlqr]', box).addEventListener('click', () => { const a = document.createElement('a'); a.href = q.createDataURL(12, 4); a.download = 'qr-pedidos-don-chuy.gif'; a.click(); });
+    } else qbox.textContent = 'No se pudo crear el código QR.';
+    $('[data-link]', box).addEventListener('focus', (e) => e.target.select());
+    $('[data-copy]', box).addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(url); toast('Enlace copiado'); } catch { $('[data-link]', box).select(); toast('Selecciona y copia el enlace.', 'info'); }
     });
-  }
-  /** Avisos push: el servidor los manda (sólo a administradores) aunque la app esté cerrada. */
+  }  /** Avisos push: el servidor los manda (sólo a administradores) aunque la app esté cerrada. */
   function bindNotify(f) {
     const sw = $('[data-notif]', f), note = $('[data-notifnote]', f), test = $('[data-notiftest]', f);
     const paint = () => {
@@ -630,8 +663,8 @@
   // =====================================================================
   //  Navegación entre apartados (se deslizan)
   // =====================================================================
-  const SECTIONS = ['orders', 'menu', 'archive', 'settings', 'product'];
-  const HASHES = { orders: '', menu: 'menu', archive: 'archivo', settings: 'ajustes' };
+  const SECTIONS = ['menu', 'archive', 'orders', 'share', 'settings', 'product'];
+  const HASHES = { orders: '', menu: 'menu', archive: 'archivo', share: 'compartir', settings: 'ajustes' };
   function showSection(name, { instant = false } = {}) {
     const cur = state.section;
     UI.closeDD();
@@ -649,6 +682,7 @@
       if (name === 'menu') renderMenu();
       if (name === 'archive') renderArchive();
       if (name === 'settings') renderSettings();
+      if (name === 'share') renderShare();
       $$('.enter', inEl).forEach((x) => x.classList.remove('enter'));
     };
     if (reduceMotion || instant) { outEl.hidden = true; enter(); return; }
@@ -661,8 +695,9 @@
     const group = $('#nav');
     const navOf = (s) => (s === 'product' ? 'menu' : s);
     const f = navOf(from), t = navOf(to);
+    $('.nav-center').classList.toggle('on', t === 'orders');
     if (f === t) return;
-    const fromEl = $(`[data-nav="${f}"]`, group), toEl = $(`[data-nav="${t}"]`, group);
+    const fromEl = $(`.nav-item[data-nav="${f}"]`, group), toEl = $(`.nav-item[data-nav="${t}"]`, group);
     if (fromEl && toEl) slidePill(group, fromEl, toEl);
     else { $$('.nav-item', group).forEach((x) => x.classList.remove('on')); toEl?.classList.add('on'); }
   }

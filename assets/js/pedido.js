@@ -76,8 +76,8 @@
   }
 
   // ---------- Navegación entre pantallas (se deslizan) ----------
-  const ORDER = { home: 0, lookup: 1, order: 1, track: 2, done: 2 };
-  const HASH = { order: '#pedir', lookup: '#consultar', done: '#listo' };
+  const ORDER = { home: 0, menu: 1, lookup: 1, order: 2, track: 3, done: 3 };
+  const HASH = { menu: '#menu', order: '#pedir', lookup: '#consultar', done: '#listo' };
   let cur = null;
   function remember() {
     saveJSON(STORE_NAV, { s: cur, code: trackCode, result, od: od && { ...od } }, sessionStorage);
@@ -96,7 +96,7 @@
     el.className = 'cs';
     root.appendChild(el);
     curEl = el;
-    ({ home: renderHome, order: renderOrder, done: renderDone, track: renderTrack, lookup: renderLookup })[name](el);
+    ({ home: renderHome, menu: renderMenu, order: renderOrder, done: renderDone, track: renderTrack, lookup: renderLookup })[name](el);
     window.scrollTo(0, 0);
     UI.slideIn(el, dir);
     remember();
@@ -152,26 +152,17 @@
       </div>
       <div id="tracking"></div>
       <div class="cpad stack">
-        <button class="btn btn-primary btn-xl btn-block" type="button" data-go="order" ${canOrder() ? '' : 'disabled'}>${icon('bag')} Hacer pedido</button>
+        <button class="btn btn-primary btn-xl btn-block" type="button" data-go="order" ${canOrder() ? '' : 'disabled'}>${icon('bag')} Ordenar</button>
         ${canOrder() ? '' : `<p class="closed-note">${S.accepting !== '1' ? 'Por ahora no recibimos pedidos en línea.' : 'Puedes ver el menú; los pedidos se reciben en nuestro horario.'}</p>`}
         <div class="row2">
+          <button class="btn btn-xl" type="button" data-go="menu">${icon('utensils')} Ver menú</button>
           <button class="btn btn-xl" type="button" data-go="lookup">${icon('receipt')} Mi pedido</button>
-          ${S.phone ? `<a class="btn btn-xl" href="tel:${esc(digits(S.phone))}">${icon('phone')} Llamar</a>` : ''}
         </div>
       </div>
       ${tip ? `<div class="itip"><span class="ic">${icon('smartphone', 18)}</span>
         <span class="t"><b>Instala la app</b><small>Pide más rápido desde tu pantalla de inicio</small></span>
         <button class="btn btn-sm" type="button" data-install>Instalar</button>
         <button class="icon-btn sm" type="button" data-tipx aria-label="Ocultar">${icon('x', 14)}</button></div>` : ''}
-      <section class="csec menu-sec">
-        <div class="csec-h"><h3>Menú</h3>${canOrder() ? '<small>Toca para pedir</small>' : ''}</div>
-        ${P.length ? groups().map((g) => `${g.c ? `<div class="mcat">${esc(g.c)}</div>` : ''}
-          <div class="mlist">${g.items.map((p) => `<button class="mrow" type="button" data-add="${p.id}">${ph(p)}
-            <span class="t"><b>${esc(p.name)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}
-              <span class="pr">${money(p.price)}${unitTxt(p)}</span></span>
-            ${canOrder() ? `<span class="add">${icon('plus', 18)}</span>` : ''}</button>`).join('')}</div>`).join('')
-          : '<p class="empty">Pronto publicaremos nuestro menú.</p>'}
-      </section>
       <section class="csec cmap">
         <div class="csec-h"><h3>Cómo llegar</h3>${S.address ? `<small>${esc(S.address)}</small>` : ''}</div>
         <div class="map-frame"><iframe src="${esc(mapEmbed())}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa de ${esc(S.shop_name)}" allowfullscreen></iframe></div>
@@ -206,14 +197,56 @@
     };
     paint();
     for (const o of list) {
-      try { const r = await api('/api/order?c=' + o.code); keepOrder(r.order); } catch { /* sin conexión: se queda lo guardado */ }
+      try { const r = await api('/api/order?c=' + o.code); keepOrder(r.order); } catch (err) { if (err.status === 404) dropOrder(o.code); }
     }
     if (box.isConnected) paint();
   }
+  function dropOrder(code) { saveJSON(STORE_ORDERS, readJSON(STORE_ORDERS, []).filter((x) => x.code !== code)); }
   function keepOrder(o) {
     const list = readJSON(STORE_ORDERS, []).filter((x) => x.code !== o.code && Date.now() - Date.parse(x.created_at) < 24 * 3600e3);
     list.unshift({ code: o.code, status: o.status, total: o.total, kind: o.kind, created_at: o.created_at });
     saveJSON(STORE_ORDERS, list.slice(0, 6));
+  }
+
+  // ---------- Ver menú (pantalla aparte) ----------
+  // El cliente elige cómo verlo: en casillas (fotos grandes) o en lista; se recuerda
+  const STORE_VIEW = 'donchuy.vista';
+  let view = readJSON(STORE_VIEW, 'grid') === 'list' ? 'list' : 'grid';
+  const viewToggle = () => `<div class="seg view-seg" role="group" aria-label="Ver como">
+      <button type="button" data-view="grid" class="${view === 'grid' ? 'on' : ''}" aria-pressed="${view === 'grid'}">${icon('layout-list', 15)} Casillas</button>
+      <button type="button" data-view="list" class="${view === 'list' ? 'on' : ''}" aria-pressed="${view === 'list'}">${icon('list', 15)} Lista</button></div>`;
+  /** Un producto del menú: en casillas o en renglón; con − n + cuando se está ordenando. */
+  function item(p, ordering) {
+    const q = ordering ? od.cart[p.id] || 0 : 0;
+    const ctrl = ordering
+      ? `<span class="stepper">
+          <button class="icon-btn sm" type="button" data-dec="${p.id}" aria-label="Quitar uno" ${q ? '' : 'hidden'}>${icon('minus', 16)}</button>
+          <b class="qn" ${q ? '' : 'hidden'}>${q}</b>
+          <button class="icon-btn sm plus" type="button" data-inc="${p.id}" aria-label="Agregar uno">${icon('plus', 16)}</button></span>`
+      : canOrder() ? `<span class="add">${icon('plus', 18)}</span>` : '';
+    const info = `<span class="t"><b>${esc(p.name)}</b>${p.description ? `<small class="d">${esc(p.description)}</small>` : ''}<span class="pr">${money(p.price)}${unitTxt(p)}</span></span>`;
+    const Tag = ordering ? 'div' : 'button';
+    return `<${Tag} class="mi ${q ? 'on' : ''}" ${ordering ? `data-q="${p.id}"` : `type="button" data-add="${p.id}"`}>${ph(p)}${info}${ctrl}</${Tag}>`;
+  }
+  const menuList = (ordering) => groups().map((g) => `${g.c ? `<div class="mcat">${esc(g.c)}</div>` : ''}
+    <div class="mgrid ${view}">${g.items.map((p) => item(p, ordering)).join('')}</div>`).join('');
+  function renderMenu(el) {
+    el.innerHTML = `${topbar('Menú', S.shop_name, 'chevron-left')}
+      <div class="cpad menu-page">
+        <div class="menu-tools"><small>${canOrder() ? 'Toca un producto para ordenarlo' : esc(shopState().text)}</small>${viewToggle()}</div>
+        <div data-menu>${P.length ? menuList(false) : '<p class="empty">Pronto publicaremos nuestro menú.</p>'}</div>
+      </div>
+      ${canOrder() ? `<div class="cbar"><button class="btn btn-primary btn-xl btn-block" type="button" data-go="order">${icon('bag')} Ordenar</button></div>` : ''}`;
+  }
+  function setView(v) {
+    if (v === view) return;
+    view = v;
+    saveJSON(STORE_VIEW, v);
+    $$('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === v); b.setAttribute('aria-pressed', String(b.dataset.view === v)); });
+    const box = cur === 'order' ? $('[data-qbox]') : $('[data-menu]');
+    if (!box) return;
+    box.innerHTML = menuList(cur === 'order');
+    if (!UI.reduceMotion) box.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
   }
 
   // ---------- Pedido en pasos ----------
@@ -221,8 +254,8 @@
     od = { step: 0, cart: {}, kind: null, address: me.address || '', colonia: me.colonia || '', ref: me.ref || '', location: '', name: me.name || '', phone: me.phone || '', notes: '' };
     if (addId) od.cart[addId] = 1;
   }
-  const STEP_NAMES = { menu: 'Tu pedido', entrega: 'Entrega', direccion: 'Dirección', datos: 'Tus datos' };
-  const steps = () => (od.kind === 'domicilio' ? ['menu', 'entrega', 'direccion', 'datos'] : ['menu', 'entrega', 'datos']);
+  const STEP_NAMES = { menu: 'Tu pedido', entrega: 'Entrega', direccion: 'Dirección', datos: 'Tus datos', confirmar: 'Confirmar' };
+  const steps = () => (od.kind === 'domicilio' ? ['menu', 'entrega', 'direccion', 'datos', 'confirmar'] : ['menu', 'entrega', 'datos', 'confirmar']);
   const stepName = () => steps()[od.step];
   const cartItems = () => P.filter((p) => od.cart[p.id] > 0).map((p) => ({ p, qty: od.cart[p.id], total: p.price * od.cart[p.id] }));
   const subtotal = () => cartItems().reduce((t, x) => t + x.total, 0);
@@ -234,12 +267,14 @@
     if (s === 'menu') return count() > 0;
     if (s === 'entrega') return od.kind === 'recoger' || (od.kind === 'domicilio' && deliveryOn() && !(+S.min_delivery > 0 && subtotal() < +S.min_delivery));
     if (s === 'direccion') return od.address.trim().length >= 4 && od.colonia.trim().length >= 2;
-    return od.name.trim().length >= 2 && phoneOk(digits(od.phone).length);
+    if (s === 'datos') return od.name.trim().length >= 2 && phoneOk(digits(od.phone).length);
+    // Confirmar: todo lo anterior en orden
+    return okStep('menu') && okStep('entrega') && (od.kind !== 'domicilio' || okStep('direccion')) && okStep('datos');
   }
 
   function renderOrder(el) {
     el.classList.add('wz');
-    el.innerHTML = `${topbar('Hacer pedido', '', 'x')}
+    el.innerHTML = `${topbar('Ordenar', '', 'x')}
       <div class="wz-body" id="stepBody"></div>
       <div class="wz-foot">
         <div class="wz-prog" aria-hidden="true"></div>
@@ -260,7 +295,7 @@
     else old?.remove();
     const inner = document.createElement('div');
     inner.className = 'wz-in';
-    inner.innerHTML = { menu: stepMenu, entrega: stepKind, direccion: stepAddress, datos: stepData }[stepName()]();
+    inner.innerHTML = { menu: stepMenu, entrega: stepKind, direccion: stepAddress, datos: stepData, confirmar: stepConfirm }[stepName()]();
     body.appendChild(inner);
     body.scrollTop = 0;
     UI.slideIn(inner, dir);
@@ -276,7 +311,7 @@
     const next = $('[data-next]');
     next.disabled = !okStep();
     const last = n === st.length - 1;
-    next.innerHTML = last ? `${icon('check')} Enviar pedido` : n === 0 && count() ? `Siguiente · ${money(subtotal())}` : `Siguiente ${icon('chevron-right')}`;
+    next.innerHTML = last ? `${icon('check')} Confirmar orden` : n === 0 && count() ? `Siguiente · ${money(subtotal())}` : `Siguiente ${icon('chevron-right')}`;
   }
   function goStep(n) {
     const dir = n > od.step ? 1 : -1;
@@ -284,25 +319,14 @@
     renderStep(dir);
   }
 
-  // 1. Qué quieres
+  // 1. Qué quieres (en casillas o en lista)
   function stepMenu() {
     return `<h2>¿Qué se te antoja?</h2><p class="lead">Elige la cantidad de cada cosa.</p>
-      ${groups().map((g) => `${g.c ? `<div class="mcat">${esc(g.c)}</div>` : ''}
-        <div class="qlist">${g.items.map((p) => qrow(p)).join('')}</div>`).join('')}
+      <div class="menu-tools">${viewToggle()}</div>
+      <div data-qbox>${menuList(true)}</div>
       <p class="svc-total" data-cartsum>${cartSum()}</p>`;
   }
-  const qrow = (p) => {
-    const q = od.cart[p.id] || 0;
-    return `<div class="qrow ${q ? 'on' : ''}" data-q="${p.id}">${ph(p, 'sm')}
-      <span class="t"><b>${esc(p.name)}</b><span class="pr">${money(p.price)}${unitTxt(p)}</span></span>
-      <span class="stepper">
-        <button class="icon-btn sm" type="button" data-dec="${p.id}" aria-label="Quitar uno" ${q ? '' : 'hidden'}>${icon('minus', 16)}</button>
-        <b class="qn" ${q ? '' : 'hidden'}>${q}</b>
-        <button class="icon-btn sm plus" type="button" data-inc="${p.id}" aria-label="Agregar uno">${icon('plus', 16)}</button>
-      </span></div>`;
-  };
   const cartSum = () => (count() ? `${count()} ${count() === 1 ? 'producto' : 'productos'} · <b>${money(subtotal())}</b>` : 'Toca + para agregar.');
-
   // 2. Recoger o a domicilio
   function stepKind() {
     const minTxt = +S.min_delivery > 0 ? ` · mínimo ${money(S.min_delivery)}` : '';
@@ -336,10 +360,8 @@
     f.addEventListener('submit', (e) => e.preventDefault());
   }
 
-  // 4. Tus datos y resumen
+  // 4. Tus datos (sin lo que pidió: eso sale al final, en Confirmar)
   function stepData() {
-    const items = cartItems();
-    const f = fee();
     const [hint, cls] = phoneHint(digits(od.phone).length);
     return `<h2>Tus datos</h2><p class="lead">Te escribimos por WhatsApp para avisarte de tu pedido.</p>
       <form class="form" id="dataForm" novalidate>
@@ -349,15 +371,30 @@
           <small class="hint ok" data-known hidden>Te reconocimos por tu número</small></label>
         <label class="field"><span>Notas <small>(opcional)</small></span><textarea name="notes" maxlength="200" rows="2" placeholder="Ej. sin cebolla, bien doradito">${esc(od.notes)}</textarea></label>
         <div class="hp" aria-hidden="true"><label>Empresa <input name="empresa" tabindex="-1" autocomplete="off"></label></div>
-      </form>
-      <dl class="sum compact order-sum">
-        <div><dt>Pedido</dt><dd>${items.map((x) => `<span class="ln"><span>${x.qty} × ${esc(x.p.name)}</span><b>${money(x.total)}</b></span>`).join('')}</dd><button class="mini-link" type="button" data-edit="menu">Cambiar</button></div>
-        <div><dt>Entrega</dt><dd>${od.kind === 'domicilio' ? `A domicilio · ${esc(fullAddress())}` : 'Paso a recogerlo'}</dd><button class="mini-link" type="button" data-edit="entrega">Cambiar</button></div>
-        ${od.kind === 'domicilio' ? `<div><dt>Envío</dt><dd>${f === null ? 'Por confirmar' : f ? money(f) : 'Gratis'}</dd></div>` : ''}
-        <div class="tot"><dt>Total</dt><dd>${money(subtotal() + (f || 0))}${f === null ? ' + envío' : ''}</dd></div>
-      </dl>`;
+      </form>`;
   }
-  const phoneHint = (n) => (n === 0 ? ['Mínimo 10 dígitos. Si no es de México, agrega la lada de tu país.', '']
+
+  // 5. Confirmar: todo lo de su orden junto
+  function stepConfirm() {
+    const items = cartItems();
+    const f = fee();
+    return `<h2>Confirma tu orden</h2><p class="lead">Revisa que todo esté bien.</p>
+      <div class="confirm">
+        <section class="cf-box"><div class="cf-h"><b>Tu pedido</b><button class="mini-link" type="button" data-edit="menu">Cambiar</button></div>
+          <ul class="cf-items">${items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.p.name)}${x.p.unit ? ` <small>(${esc(x.p.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul></section>
+        <section class="cf-box"><div class="cf-h"><b>${od.kind === 'domicilio' ? 'A domicilio' : 'Paso a recogerlo'}</b><button class="mini-link" type="button" data-edit="${od.kind === 'domicilio' ? 'direccion' : 'entrega'}">Cambiar</button></div>
+          ${od.kind === 'domicilio'
+            ? `<p>${icon('map-pin', 14)} <span class="ad">${esc(fullAddress())}${od.ref.trim() ? `<small>${esc(od.ref.trim())}</small>` : ''}${od.location ? '<small>Con tu ubicación</small>' : ''}</span></p><p class="muted">Llega en ${esc(S.eta_delivery || '30 a 45 min')} aprox.</p>`
+            : `<p>${icon('store', 14)} ${esc(S.address || S.shop_name)}</p><p class="muted">Listo en ${esc(S.eta_pickup || '15 a 20 min')} aprox.</p>`}</section>
+        <section class="cf-box"><div class="cf-h"><b>Tus datos</b><button class="mini-link" type="button" data-edit="datos">Cambiar</button></div>
+          <p>${esc(od.name.trim())} · ${esc(phoneFmt(od.phone))}</p>${od.notes.trim() ? `<p class="muted">Notas: ${esc(od.notes.trim())}</p>` : ''}</section>
+        <dl class="cf-tot">
+          <div><dt>Productos</dt><dd>${money(subtotal())}</dd></div>
+          ${od.kind === 'domicilio' ? `<div><dt>Envío</dt><dd>${f === null ? 'Por confirmar' : f ? money(f) : 'Gratis'}</dd></div>` : ''}
+          <div class="tot"><dt>Total</dt><dd>${money(subtotal() + (f || 0))}${f === null ? ' <small>+ envío</small>' : ''}</dd></div>
+        </dl>
+      </div>`;
+  }  const phoneHint = (n) => (n === 0 ? ['Mínimo 10 dígitos. Si no es de México, agrega la lada de tu país.', '']
     : n < 10 ? [`Faltan ${10 - n} ${10 - n === 1 ? 'dígito' : 'dígitos'}`, ''] : n <= 15 ? ['Listo', 'ok'] : ['Máximo 15 dígitos', 'err']);
   function bindData() {
     const f = $('#dataForm');
@@ -378,7 +415,7 @@
     f.phone.addEventListener('input', () => { f.phone.value = digits(f.phone.value).slice(0, 15); });
     f.name.addEventListener('input', () => { $('[data-known]').hidden = true; });
     f.addEventListener('input', () => {
-      od.name = f.name.value; od.phone = f.phone.value; od.notes = f.notes.value;
+      od.name = f.name.value; od.phone = f.phone.value; od.notes = f.notes.value; od.hp = f.empresa.value;
       look(digits(od.phone));
       const [hint, cls] = phoneHint(digits(od.phone).length);
       const h = $('[data-ph]');
@@ -386,7 +423,7 @@
       h.className = 'hint ' + cls;
       syncBar();
     });
-    f.addEventListener('submit', (e) => { e.preventDefault(); if (okStep()) submit(); });
+    f.addEventListener('submit', (e) => { e.preventDefault(); if (okStep()) goStep(od.step + 1); });
     // El teclado nunca se abre solo
     if (digits(od.phone) && !od.name) look(digits(od.phone));
   }
@@ -395,12 +432,11 @@
     const btn = $('[data-next]');
     btn.disabled = true;
     btn.textContent = 'Enviando…';
-    const f = $('#dataForm');
     try {
       const r = await api('/api/order', {
         body: {
           items: cartItems().map((x) => ({ id: x.p.id, qty: x.qty })), kind: od.kind, address: fullAddress(), address_ref: od.ref.trim(), location: od.location,
-          name: od.name.trim(), phone: digits(od.phone), notes: od.notes.trim(), empresa: f?.empresa.value || '',
+          name: od.name.trim(), phone: digits(od.phone), notes: od.notes.trim(), empresa: od.hp || '',
         },
       });
       Object.assign(me, { name: od.name.trim(), phone: digits(od.phone) });
@@ -450,7 +486,8 @@
       let o;
       try { o = (await api('/api/order?c=' + encodeURIComponent(code))).order; } catch (err) {
         if (cur !== 'track' || trackCode !== code) return;
-        if (!$('[data-tbody] .tsteps')) $('[data-tbody]').innerHTML = `<span class="cfin-ic">${icon('receipt', 28)}</span><h2>No encontramos ese pedido</h2><p class="cfin-p">${esc(err.message)}</p>
+        if (err.status === 404) dropOrder(code);
+        if (!$('[data-tbody] .tsteps')) $('[data-tbody]').innerHTML = `<span class="cfin-ic">${icon('receipt', 28)}</span><h2>No hay ningún pedido</h2><p class="cfin-p">${esc(err.message)}</p>
           <div class="cfin-btns"><button class="btn btn-primary btn-xl btn-block" type="button" data-go="home">Volver al inicio</button></div>`;
         return;
       }
@@ -510,7 +547,7 @@
       const r = await api('/api/orders?phone=' + phone);
       r.orders.forEach(keepOrder);
       if (!me.phone) { me.phone = phone; saveJSON(STORE_ME, me); }
-      if (!r.orders.length) { box.innerHTML = `<p class="lk-msg">No encontramos pedidos de hoy con el ${esc(phoneFmt(phone))}.</p>`; return; }
+      if (!r.orders.length) { box.innerHTML = `<p class="lk-msg">No hay ningún pedido con el número ${esc(phoneFmt(phone))}.</p>`; return; }
       $('[data-lookup] [name=phone]').blur();
       const act = r.orders.find((o) => ACTIVE.includes(o.status));
       if (act || r.orders.length === 1) return go('track', { p: { code: (act || r.orders[0]).code } });
@@ -539,8 +576,10 @@
       if (g.dataset.go === 'order') { if (!canOrder()) return toast(shopState().text, 'info'); newOrder(); }
       return go(g.dataset.go, { replace: cur === 'done' });
     }
+    const vw = t.closest('[data-view]');
+    if (vw) return setView(vw.dataset.view);
     const add = t.closest('[data-add]');
-    if (add && cur === 'home') {
+    if (add && (cur === 'home' || cur === 'menu')) {
       if (!canOrder()) return toast(S.accepting !== '1' ? 'Por ahora no recibimos pedidos en línea.' : shopState().text, 'info');
       newOrder(+add.dataset.add);
       return go('order');
@@ -554,10 +593,10 @@
     if (cn) {
       if (!(await UI.confirmDialog('Ya no lo prepararemos.', { title: '¿Cancelar tu pedido?', ok: 'Sí, cancelar', danger: true }))) return;
       try {
-        const r = await api('/api/order/' + cn.dataset.cancel + '/cancel', { body: {} });
-        keepOrder(r.order);
+        await api('/api/order/' + cn.dataset.cancel + '/cancel', { body: {} });
+        dropOrder(cn.dataset.cancel); // ya no existe: se quita de este teléfono
         toast('Tu pedido fue cancelado');
-        paintTrack(r.order);
+        go('home', { back: true, replace: true });
       } catch (err) { toast(err.message, 'error', 6000); }
       return;
     }
@@ -573,7 +612,7 @@
       od.cart[id] = Math.max(0, Math.min(50, (od.cart[id] || 0) + (inc ? 1 : -1)));
       if (!od.cart[id]) delete od.cart[id];
       const row = $(`[data-q="${id}"]`);
-      row.outerHTML = qrow(P.find((p) => p.id === id));
+      row.outerHTML = item(P.find((p) => p.id === id), true);
       $(`[data-q="${id}"]`)?.animate([{ transform: 'scale(.985)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
       $('[data-cartsum]').innerHTML = cartSum();
       syncBar();
@@ -630,7 +669,8 @@
   if (h === '#pedir' && canOrder()) {
     if (saved?.s === 'order' && saved.od) od = { ...saved.od };
     go('order', at);
-  } else if (h === '#consultar') go('lookup', at);
+  } else if (h === '#menu') go('menu', at);
+  else if (h === '#consultar') go('lookup', at);
   else if (h === '#listo' && saved?.result) {
     result = saved.result;
     go('done', { ...at, push: false });
@@ -640,7 +680,7 @@
   // Datos nuevos del servidor (la página abrió con los guardados): se actualiza sin recargar
   window.addEventListener('sb:boot', (e) => {
     applyBoot(e.detail);
-    if (cur === 'home') go('home', { push: false, instant: true });
+    if (cur === 'home' || cur === 'menu') go(cur, { push: false, instant: true });
     else if (cur === 'order' && stepName() === 'menu') renderStep(0);
     syncFab();
   });
