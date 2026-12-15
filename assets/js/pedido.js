@@ -48,33 +48,37 @@
   let result = null;   // pedido recién enviado
   let trackCode = null;
 
-  // ---------- Horario ----------
-  const days = () => String(S.days || '').split(',').filter(Boolean).map(Number);
+  // ---------- Horario (cada día de la semana con su horario) ----------
+  let W = B.week || null;
+  const dayH = (d) => {
+    const x = W?.[d] || W?.[String(d)];
+    if (x) return x.on ? x : null;
+    const ds = String(S.days || '').split(',').filter(Boolean).map(Number);
+    return ds.includes(d) ? { on: true, open: S.open, close: S.close } : null;
+  };
   function shopState() {
     if (S.accepting !== '1') return { open: false, text: 'Pedidos en línea en pausa' };
-    const now = new Date(), n = nowMin(), o = toMin(S.open), c = toMin(S.close);
-    const on = (d) => days().includes(d);
-    if (on(now.getDay()) && n >= o && n < c) return { open: true, text: `Abierto · cierra ${label12(c)}` };
-    if (on(now.getDay()) && n < o) return { open: false, text: `Cerrado · abre hoy ${label12(o)}` };
+    const now = new Date(), n = nowMin(), td = dayH(now.getDay());
+    if (td && n >= toMin(td.open) && n < toMin(td.close)) return { open: true, text: `Abierto · cierra ${label12(toMin(td.close))}` };
+    if (td && n < toMin(td.open)) return { open: false, text: `Cerrado · abre hoy ${label12(toMin(td.open))}` };
     for (let i = 1; i <= 7; i++) {
-      const d = (now.getDay() + i) % 7;
-      if (on(d)) return { open: false, text: `Cerrado · abre ${i === 1 ? 'mañana' : 'el ' + DIAS[d].toLowerCase()} ${label12(o)}` };
+      const d = (now.getDay() + i) % 7, x = dayH(d);
+      if (x) return { open: false, text: `Cerrado · abre ${i === 1 ? 'mañana' : 'el ' + DIAS[d].toLowerCase()} ${label12(toMin(x.open))}` };
     }
     return { open: false, text: 'Cerrado' };
   }
+  /** "Lun a Vie · 7:00 am – 7:00 pm", "Dom · Cerrado" (junta los días con el mismo horario) */
   function hoursSummary() {
-    const ds = days();
-    const range = `${label12(toMin(S.open))} – ${label12(toMin(S.close))}`;
-    if (ds.length === 7) return [['Lunes a domingo', range]];
     const order = [1, 2, 3, 4, 5, 6, 0], groups = [];
     for (const d of order) {
-      const v = ds.includes(d) ? range : 'Cerrado';
+      const x = dayH(d);
+      const v = x ? `${label12(toMin(x.open))} – ${label12(toMin(x.close))}` : 'Cerrado';
       const g = groups[groups.length - 1];
       if (g && g.v === v) g.to = d; else groups.push({ from: d, to: d, v });
     }
+    if (groups.length === 1) return [['Lunes a domingo', groups[0].v]];
     return groups.map((g) => [g.from === g.to ? DIAS_C[g.from] : `${DIAS_C[g.from]} a ${DIAS_C[g.to]}`, g.v]);
   }
-
   // ---------- Navegación entre pantallas (se deslizan) ----------
   const ORDER = { home: 0, menu: 1, lookup: 1, order: 2, track: 3, done: 3 };
   const HASH = { menu: '#menu', order: '#pedir', lookup: '#consultar', done: '#listo' };
@@ -145,7 +149,7 @@
     const tip = !UI.app.standalone() && !readJSON(STORE_TIP, false);
     el.innerHTML = `
       <header class="ctop"><div class="brand">${LOGO('brand-logo')}<span class="brand-name">${esc(S.shop_name)}</span></div></header>
-      <div class="hero ${img ? 'has-img' : ''}" ${img ? `style="--img:url('${esc(img)}')"` : ''}>
+      <div class="hero ${img ? 'has-img' : ''}" ${img ? `style="--img:url('${esc(img)}');--dim:${(+S.hero_dim || 0) / 100}"` : ''}>
         <div class="hero-t"><h1>${tag}</h1>
           <span class="state ${st.open ? '' : 'off'}"><i></i>${esc(st.text)}</span></div>
         ${img ? '' : LOGO('hero-logo')}
@@ -564,7 +568,7 @@
     } catch { /* se queda el que había */ }
   }
   function applyBoot(b) {
-    S = b.settings; P = b.products; isOpen = !!b.open;
+    S = b.settings; P = b.products; isOpen = !!b.open; W = b.week || W;
     if (od) Object.keys(od.cart).forEach((id) => { if (!P.some((p) => p.id === +id)) delete od.cart[id]; });
   }
 

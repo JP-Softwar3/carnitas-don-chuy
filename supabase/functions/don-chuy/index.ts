@@ -225,6 +225,7 @@ const DEFAULTS = {
   maps_url: 'https://maps.app.goo.gl/sVyjJU7hbEEbaHaX6', maps_coords: '31.262444, -110.9465035',
   open: '07:00', close: '19:00', days: '0,1,2,3,4,5,6', accepting: '1', delivery: '1',
   delivery_fee: '', min_delivery: '0', eta_pickup: '15 a 20 min', eta_delivery: '30 a 45 min', hero_image: '',
+  hero_original: '', hero_dim: '45', hours: '', sections: '',
 };
 // Lo que nunca sale hacia el cliente
 const PRIVATE = new Set(['whatsapp_cc']);
@@ -238,12 +239,23 @@ const waNum = (n, cc) => { const d = digits(n); return d ? (d.length === 10 ? (c
 const money = (n) => Math.round(Number(n) * 100) / 100;
 const hm = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
 
-/** ¿Está abierto ahora? (horario y días de Ajustes, hora de Hermosillo) */
-function openNow(s) {
-  const p = wall();
+/** Horario de cada día de la semana (0 = domingo): { on, open, close }. Sin guardar: el general de antes. */
+function weekHours(s) {
+  let h = null;
+  try { h = JSON.parse(s.hours || 'null'); } catch { h = null; }
   const days = String(s.days || '').split(',').filter(Boolean).map(Number);
-  const o = hm(s.open), c = hm(s.close), n = nowMin();
-  return days.includes(DOW[p.weekday]) && o !== null && c !== null && n >= o && n < c;
+  const out = {};
+  for (let d = 0; d < 7; d++) {
+    const x = h?.[d] || h?.[String(d)];
+    out[d] = x && hm(x.open) !== null && hm(x.close) !== null ? { on: !!x.on, open: x.open, close: x.close } : { on: days.includes(d), open: s.open || '07:00', close: s.close || '19:00' };
+  }
+  return out;
+}
+/** ¿Está abierto ahora? (horario de hoy en Ajustes, hora de Hermosillo) */
+function openNow(s) {
+  const today = weekHours(s)[DOW[wall().weekday]];
+  const o = hm(today.open), c = hm(today.close), n = nowMin();
+  return today.on && n >= o && n < c;
 }
 
 // ---------- Menú ----------
@@ -259,7 +271,7 @@ const products = async (all) => (await (all
 async function bootMenu() {
   const s = await settings();
   const pub = Object.fromEntries(Object.entries(s).filter(([k]) => !PRIVATE.has(k)));
-  return { ok: true, settings: { ...pub, whatsapp: waNum(s.whatsapp, s.whatsapp_cc) || '' }, products: await products(false), open: openNow(s), today: today() };
+  return { ok: true, settings: { ...pub, whatsapp: waNum(s.whatsapp, s.whatsapp_cc) || '' }, week: weekHours(s), products: await products(false), open: openNow(s), today: today() };
 }
 
 // ---------- Pedidos ----------
@@ -428,9 +440,19 @@ async function adminRoute(method, path, body, q, me) {
     return { ok: true, product: productJson(u) };
   }
   if (method === 'POST' && path === 'admin/products/order') {
-    const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean);
-    for (let i = 0; i < ids.length; i++) await sql`update products set sort = ${i + 1} where id = ${ids[i]}`;
-    return { ok: true };
+    // items: [{ id, category }] en el orden final (secciones incluidas); sections: nombres en orden
+    const items = Array.isArray(body.items) ? body.items : (Array.isArray(body.ids) ? body.ids.map((id) => ({ id })) : []);
+    for (let i = 0; i < items.length; i++) {
+      const id = Number(items[i].id);
+      if (!id) continue;
+      if (items[i].category !== undefined) await sql`update products set sort = ${i + 1}, category = ${String(items[i].category || '').trim().slice(0, 30)} where id = ${id}`;
+      else await sql`update products set sort = ${i + 1} where id = ${id}`;
+    }
+    if (Array.isArray(body.sections)) {
+      const secs = [...new Set(body.sections.map((x) => String(x || '').trim().slice(0, 30)).filter(Boolean))].slice(0, 40);
+      await sql`insert into settings (k, v) values ('sections', ${JSON.stringify(secs)}) on conflict (k) do update set v = excluded.v`;
+    }
+    return { ok: true, products: await products(true), settings: await settings() };
   }
   if (method === 'POST' && path === 'admin/settings') {
     const s = await settings();
@@ -441,10 +463,20 @@ async function adminRoute(method, path, body, q, me) {
     if (body.whatsapp !== undefined) v.whatsapp = digits(body.whatsapp);
     if (body.maps_url !== undefined) v.maps_url = /^https?:\/\//i.test(String(body.maps_url)) ? String(body.maps_url).slice(0, 300) : '';
     if (body.maps_coords !== undefined) v.maps_coords = /^-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/.test(String(body.maps_coords).trim()) ? String(body.maps_coords).trim() : '';
-    if (hm(body.open) !== null) v.open = body.open;
-    if (hm(body.close) !== null) v.close = body.close;
-    if (Array.isArray(body.days)) { if (!body.days.length) throw err('Elige al menos un día que abra.', 422); v.days = body.days.map(Number).filter((d) => d >= 0 && d <= 6).join(','); }
-    if ((v.close ?? s.close) <= (v.open ?? s.open)) throw err('La hora de cierre debe ser después de la apertura.', 422);
+    if (body.hours && typeof body.hours === 'object') {
+      const h = {};
+      const NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+      for (let d = 0; d < 7; d++) {
+        const x = body.hours[d] || body.hours[String(d)] || {};
+        const o = hm(x.open), c = hm(x.close);
+        if (o === null || c === null) throw err(`Revisa el horario del ${NAMES[d]}.`, 422);
+        if (x.on && c <= o) throw err(`El ${NAMES[d]} la hora de cierre debe ser después de la apertura.`, 422);
+        h[d] = { on: !!x.on, open: x.open, close: x.close };
+      }
+      if (!Object.values(h).some((x) => x.on)) throw err('Elige al menos un día que abra.', 422);
+      v.hours = JSON.stringify(h);
+    }
+    if (body.hero_dim !== undefined) v.hero_dim = String(Math.max(0, Math.min(85, Math.round(+body.hero_dim) || 0)));
     ['accepting', 'delivery'].forEach((k) => { if (body[k] !== undefined) v[k] = body[k] ? '1' : '0'; });
     if (body.delivery_fee !== undefined) v.delivery_fee = String(body.delivery_fee).trim() === '' ? '' : String(Math.max(0, money(body.delivery_fee)));
     if (body.min_delivery !== undefined) v.min_delivery = String(Math.max(0, money(body.min_delivery) || 0));
@@ -454,12 +486,37 @@ async function adminRoute(method, path, body, q, me) {
   }
   if (method === 'POST' && path === 'admin/hero') {
     const s = await settings();
-    let url = '';
-    if (body.photo) url = await savePhoto(body.photo, 'portada');
-    else if (!body.remove) throw err('No se recibió ninguna imagen.', 422);
+    let url = '', orig = s.hero_original || '';
+    if (body.photo) {
+      url = await savePhoto(body.photo, 'portada');
+      // La foto completa (sin recortar) se guarda para poder volver a encuadrarla
+      if (body.original) { const o = await savePhoto(body.original, 'portada-original'); if (orig) await removePhoto(orig); orig = o; }
+    } else if (body.remove) { if (orig) await removePhoto(orig); orig = ''; }
+    else throw err('No se recibió ninguna imagen.', 422);
     if (s.hero_image) await removePhoto(s.hero_image);
     await sql`insert into settings (k, v) values ('hero_image', ${url}) on conflict (k) do update set v = excluded.v`;
+    await sql`insert into settings (k, v) values ('hero_original', ${orig}) on conflict (k) do update set v = excluded.v`;
     return { ok: true, settings: await settings() };
+  }
+  if (method === 'POST' && path === 'admin/maps') {
+    const url = String(body.url || '').trim();
+    if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\//i.test(url)) throw err('Pega el enlace que te da Google Maps al tocar Compartir.', 422);
+    let final = url, html = '';
+    try {
+      const r = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Mobile Safari/537.36', 'Accept-Language': 'es-MX,es' } });
+      final = r.url || url;
+      html = (await r.text()).slice(0, 400000);
+    } catch { throw err('No se pudo abrir el enlace. Revisa que esté completo.', 422); }
+    // Prioridad: el punto exacto del lugar (!3d…!4d…), luego @lat,lng, luego q=lat,lng
+    const src = decodeURIComponent(final) + ' ' + html;
+    let m = /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(src) || /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(src) || /[?&](?:q|query|ll)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(src);
+    if (!m) throw err('No encontramos la ubicación en ese enlace. En Google Maps abre tu negocio, toca Compartir y pega ese enlace.', 422);
+    const coords = `${(+m[1]).toFixed(7)}, ${(+m[2]).toFixed(7)}`;
+    const nameM = /<meta content="([^"]+)" property="og:title"/.exec(html) || /\/maps\/place\/([^/@]+)/.exec(decodeURIComponent(final));
+    const place = nameM ? decodeURIComponent(nameM[1]).replace(/\+/g, ' ').replace(/ · .*$/, '').trim() : '';
+    await sql`insert into settings (k, v) values ('maps_url', ${url.slice(0, 300)}) on conflict (k) do update set v = excluded.v`;
+    await sql`insert into settings (k, v) values ('maps_coords', ${coords}) on conflict (k) do update set v = excluded.v`;
+    return { ok: true, coords, place: place === 'Google Maps' ? '' : place, settings: await settings() };
   }
   throw err('No encontrado', 404);
 }
@@ -506,7 +563,7 @@ async function route(req, method, path, q, body) {
     if (path.startsWith('admin/push/')) return pushRoute(path, body, me);
     if (path === 'boot/panel') {
       const s = await settings();
-      return { ok: true, user: me.name || me.username, settings: s, products: await products(true), open: openNow(s), today: today(), ...(await adminOrders()) };
+      return { ok: true, user: me.name || me.username, settings: s, week: weekHours(s), products: await products(true), open: openNow(s), today: today(), ...(await adminOrders()) };
     }
     return adminRoute(method, path, body, q, me);
   }

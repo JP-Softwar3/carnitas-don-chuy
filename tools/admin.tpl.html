@@ -41,9 +41,12 @@
 
   <!-- Menú -->
   <section class="section" data-section="menu" hidden>
-    <div class="sec-title"><div><h1>Menú</h1><p>Lo que ven tus clientes al pedir</p></div>
-      <button class="btn btn-primary" type="button" data-newp>{{icon:plus}} Agregar</button></div>
-    <div class="plist" id="menuList"></div>
+    <div class="sec-title"><div><h1>Menú</h1><p>Así lo ven tus clientes</p></div></div>
+    <div class="menu-actions">
+      <button class="btn" type="button" data-newsec>{{icon:plus}} Agregar sección</button>
+      <button class="btn btn-primary" type="button" data-newp>{{icon:plus}} Agregar producto</button>
+    </div>
+    <div class="msecs" id="menuList"></div>
   </section>
 
   <!-- Producto (pantalla completa) -->
@@ -52,9 +55,9 @@
     <div id="prodBody"></div>
   </section>
 
-  <!-- Archivo: lo entregado por día -->
+  <!-- Historial: lo entregado por día -->
   <section class="section" data-section="archive" hidden>
-    <div class="sec-title"><div><h1>Archivo</h1><p>Pedidos entregados y lo que se vendió</p></div></div>
+    <div class="sec-title"><div><h1>Historial</h1><p>Pedidos entregados y lo que se vendió</p></div></div>
     <div class="arch-day" id="archDay"></div>
     <div id="archiveBody"></div>
   </section>
@@ -75,7 +78,7 @@
 <nav class="bottom-nav" aria-label="Secciones">
   <div class="pg" id="nav">
     <button class="nav-item" type="button" data-nav="menu">{{icon:utensils}}Menú</button>
-    <button class="nav-item" type="button" data-nav="archive">{{icon:receipt}}Archivo</button>
+    <button class="nav-item" type="button" data-nav="archive">{{icon:receipt}}Historial</button>
     <div class="nav-center-wrap">
       <button class="nav-center on" type="button" data-nav="orders" aria-label="Pedidos">{{icon:bag}}<span class="nav-badge" id="navBadge" hidden></span></button>
       <small>Pedidos</small>

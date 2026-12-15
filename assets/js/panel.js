@@ -21,7 +21,7 @@
 
   const state = {
     section: 'orders', settings: BOOT.settings, products: BOOT.products, orders: BOOT.active || [], lastId: BOOT.last_id || 0,
-    archiveDay: BOOT.today, push: false, editing: null,
+    archiveDay: BOOT.today, push: false, editing: null, week: BOOT.week,
     // Cancelados: el pedido se borra de la base; aquí sólo queda el aviso "Cancelado" hasta quitarlo
     cancelled: (() => { try { return JSON.parse(sessionStorage.getItem('donchuy.cancelados')) || []; } catch { return []; } })(),
     handled: new Set(), // pedidos que este teléfono acaba de entregar o cancelar
@@ -71,7 +71,7 @@
       + `<span class="t"><b>${esc(c.name)}</b><small>#${esc(c.code)} · ${money(c.total)} · ${c.by === 'cliente' ? 'lo canceló el cliente' : 'cancelado aquí'}</small></span>`
       + `<button class="icon-btn sm" type="button" data-dismiss="${c.id}" aria-label="Quitar">${icon('x', 15)}</button></div>`).join('');
     box.innerHTML = gone + (list.length ? list.map(orderCard).join('')
-      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Los entregados se van al Archivo.</small></div>`);
+      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Los entregados se van al Historial.</small></div>`);
     const badge = $('#navBadge');
     const nuevos = list.filter((o) => o.status === 'nuevo').length;
     badge.hidden = !nuevos;
@@ -149,7 +149,7 @@
         const finish = () => { state.orders = state.orders.filter((x) => x.id !== o.id); if (st === 'cancelado') addCancelled(o, 'negocio'); renderOrders(); };
         if (reduceMotion) finish();
         else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = finish;
-        if (st === 'entregado') toast('Entregado · se guardó en el Archivo', 'ok', 6000, undo); else toast('Pedido cancelado y borrado', 'ok', 5000);
+        if (st === 'entregado') { toast('Entregado · se guardó en el Historial', 'ok', 6000, undo); fetchArchive(BOOT.today).catch(() => {}); } else toast('Pedido cancelado y borrado', 'ok', 5000);
       } else {
         Object.assign(o, r.order);
         const fresh = document.createElement('div');
@@ -165,36 +165,189 @@
   //  Menú
   // =====================================================================
   const ph = (p) => `<span class="mph">${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : icon('utensils', 20)}</span>`;
+  /** Secciones del menú en su orden (Ajustes) más las que traigan los productos. */
+  function sectionList() {
+    let saved = [];
+    try { saved = JSON.parse(state.settings.sections || '[]'); } catch { saved = []; }
+    const out = Array.isArray(saved) ? saved.filter(Boolean) : [];
+    state.products.forEach((p) => { if (p.category && !out.includes(p.category)) out.push(p.category); });
+    return out;
+  }
+  // Exactamente como lo ve el cliente (casillas o lista, por secciones).
+  // Mantén presionado un producto para arrastrarlo; tócalo para editarlo.
+  const VIEW_KEY = 'donchuy.vista';
+  let view = (() => { try { return JSON.parse(localStorage.getItem(VIEW_KEY)) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } })();
   function renderMenu() {
-    const list = state.products;
-    $('#menuList').innerHTML = list.length ? list.map((p, i) => `<div class="prow ${p.available ? '' : 'off'}" data-pid="${p.id}">
-        <button class="prow-main" type="button" data-edit="${p.id}">${ph(p)}
-          <span class="t"><b>${esc(p.name)}</b><small>${money(p.price)}${p.unit ? ' / ' + esc(p.unit) : ''}${p.category ? ' · ' + esc(p.category) : ''}</small>
-            ${p.available ? '' : '<span class="tag">Agotado</span>'}</span></button>
-        <div class="prow-side">
-          <label class="switch sm" title="Disponible"><input type="checkbox" data-avail="${p.id}" ${p.available ? 'checked' : ''} aria-label="Disponible"><i></i></label>
-          <span class="ord">
-            <button class="icon-btn sm" type="button" data-up="${p.id}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">${icon('chevron-up', 15)}</button>
-            <button class="icon-btn sm" type="button" data-down="${p.id}" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Bajar">${icon('chevron-down', 15)}</button>
-          </span>
-        </div></div>`).join('')
-      : `<div class="empty-state">${icon('utensils', 28)}<b>Tu menú está vacío</b><small>Agrega tus productos con su precio y foto.</small></div>`;
+    const secs = sectionList();
+    const loose = state.products.filter((p) => !p.category);
+    const card = (p) => `<div class="mi pcard ${p.available ? '' : 'off'}" data-pid="${p.id}" data-edit="${p.id}" role="button" tabindex="0">${ph(p)}
+        <span class="t"><b>${esc(p.name)}</b>${p.description ? `<small class="d">${esc(p.description)}</small>` : ''}<span class="pr">${money(p.price)}${p.unit ? ` <small>/ ${esc(p.unit)}</small>` : ''}</span></span>
+        ${p.available ? '' : '<span class="tag sold">Agotado</span>'}</div>`;
+    const block = (name, list, fixed) => `<section class="msec2" data-sec="${esc(name)}">
+        <div class="mcat-row"><div class="mcat">${fixed ? 'Sin sección' : esc(name)}</div>
+          ${fixed ? '' : `<button class="icon-btn sm" type="button" data-secmenu="${esc(name)}" aria-label="Opciones de ${esc(name)}">${icon('more-h', 16)}</button>`}</div>
+        <div class="mgrid ${view}" data-list="${esc(name)}">${list.map(card).join('')}</div>
+        ${list.length ? '' : '<p class="msec-empty">Sin productos todavía</p>'}
+        ${fixed ? '' : `<button class="msec-add" type="button" data-newp="${esc(name)}">${icon('plus', 15)} Agregar producto a ${esc(name)}</button>`}
+      </section>`;
+    $('#menuList').innerHTML = `<div class="menu-tools"><small>Mantén presionado para mover</small>
+        <div class="seg view-seg" role="group" aria-label="Ver como">
+          <button type="button" data-pview="grid" class="${view === 'grid' ? 'on' : ''}">${icon('layout-list', 15)} Casillas</button>
+          <button type="button" data-pview="list" class="${view === 'list' ? 'on' : ''}">${icon('list', 15)} Lista</button></div></div>`
+      + ((loose.length ? block('', loose, true) : '') + secs.map((s) => block(s, state.products.filter((p) => p.category === s), false)).join('')
+        || `<div class="empty-state">${icon('utensils', 28)}<b>Tu menú está vacío</b><small>Agrega una sección (por ejemplo "Carnitas") y luego sus productos con precio y foto.</small></div>`);
+  }
+  /** Guarda el orden que quedó en pantalla: productos con su sección y el orden de las secciones. */
+  async function saveMenuOrder() {
+    const items = [], sections = [];
+    $$('#menuList [data-sec]').forEach((sec) => {
+      const name = sec.dataset.sec;
+      if (name) sections.push(name);
+      $$('.pcard', sec).forEach((el) => items.push({ id: +el.dataset.pid, category: name }));
+    });
+    const byId = new Map(state.products.map((p) => [p.id, p]));
+    state.products = items.map((x, i) => Object.assign(byId.get(x.id), { category: x.category, sort: i + 1 }));
+    state.settings.sections = JSON.stringify(sections);
+    try {
+      const r = await api('/api/admin/products/order', { body: { items, sections } });
+      state.products = r.products;
+      state.settings = r.settings;
+    } catch (err) { toast(err.message, 'error'); }
+    renderMenu();
+  }
+
+  // ---------- Arrastrar productos (también en casillas): mantener presionado y mover ----------
+  let drag = null, justDragged = false;
+  // Mientras se arrastra, la pantalla no se desplaza con el dedo
+  document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+  function beginDrag(el, x, y) {
+    const r = el.getBoundingClientRect();
+    const hole = document.createElement('div');
+    hole.className = 'mi drag-hole';
+    hole.style.height = r.height + 'px';
+    el.after(hole);
+    Object.assign(el.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', zIndex: 300, pointerEvents: 'none', margin: 0 });
+    el.classList.add('dragging');
+    navigator.vibrate?.(20);
+    drag = { el, hole, dx: x - r.left, dy: y - r.top, x, y, raf: 0 };
+  }
+  function moveDrag(x, y) {
+    drag.x = x; drag.y = y;
+    cancelAnimationFrame(drag.raf);
+    drag.raf = requestAnimationFrame(() => {
+      const { el, hole } = drag;
+      el.style.left = x - drag.dx + 'px';
+      el.style.top = y - drag.dy + 'px';
+      const under = document.elementFromPoint(x, y);
+      const sec = under?.closest('[data-sec]');
+      const list = sec ? $('[data-list]', sec) : null;
+      if (list) {
+        $('.msec-empty', sec)?.remove();
+        const kids = $$('.pcard', list).filter((k) => k !== el);
+        const grid = list.classList.contains('grid');
+        const before = kids.find((k) => {
+          const b = k.getBoundingClientRect();
+          return grid ? y < b.top || (y <= b.bottom && x < b.left + b.width / 2) : y < b.top + b.height / 2;
+        });
+        if (before) { if (before.previousElementSibling !== hole) before.before(hole); } else if (list.lastElementChild !== hole) list.appendChild(hole);
+      }
+      const edge = 90;
+      if (y < edge) scrollBy(0, -10); else if (y > innerHeight - edge - 70) scrollBy(0, 10);
+    });
+  }
+  function endDrag() {
+    const { el, hole } = drag;
+    cancelAnimationFrame(drag.raf);
+    hole.replaceWith(el);
+    el.removeAttribute('style');
+    el.classList.remove('dragging');
+    drag = null;
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 250);
+    if (!reduceMotion) el.animate([{ transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+    saveMenuOrder();
+  }
+  // Mantener presionado ~0.35 s sin mover = empieza a arrastrar; si se mueve antes, es desplazar la pantalla
+  let press = null;
+  $('#menuList').addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.pcard');
+    if (!el || e.button > 0) return;
+    const sx = e.clientX, sy = e.clientY;
+    press = { el, sx, sy, id: e.pointerId, timer: setTimeout(() => { if (press) { beginDrag(el, press.lx ?? sx, press.ly ?? sy); press = null; } }, 350) };
+  });
+  addEventListener('pointermove', (e) => {
+    if (drag) { e.preventDefault(); moveDrag(e.clientX, e.clientY); return; }
+    if (press) {
+      press.lx = e.clientX; press.ly = e.clientY;
+      if (Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 8) { clearTimeout(press.timer); press = null; }
+    }
+  }, { passive: false });
+  const release = () => { if (press) { clearTimeout(press.timer); press = null; } if (drag) endDrag(); };
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  $('#menuList').addEventListener('contextmenu', (e) => { if (e.target.closest('.pcard')) e.preventDefault(); });
+  /** Nombre de sección (nueva o cambiar nombre). */
+  function askSection(title, value = '') {
+    return new Promise((resolve) => {
+      const m = UI.overlay({
+        title,
+        body: `<label class="field"><span>Nombre de la sección</span><input data-secname maxlength="30" value="${esc(value)}" placeholder="Ej. Chicharrones"></label>`,
+        footer: '<button class="btn btn-ghost" type="button" data-close>Cancelar</button><span class="spacer"></span><button class="btn btn-primary" type="button" data-secok>Guardar</button>',
+      });
+      const inp = $('[data-secname]', m.el);
+      const ok = () => { const v = inp.value.trim(); if (!v) return toast('Escribe el nombre de la sección.', 'error'); resolve(v); m.close(); };
+      $('[data-secok]', m.el).addEventListener('click', ok);
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ok(); });
+      m.onClose = () => resolve(null);
+    });
   }
   $('[data-section="menu"]').addEventListener('click', async (e) => {
-    if (e.target.closest('[data-newp]')) return openProduct(null);
-    const ed = e.target.closest('[data-edit]');
-    if (ed) return openProduct(state.products.find((p) => p.id === +ed.dataset.edit));
-    const up = e.target.closest('[data-up]'), dn = e.target.closest('[data-down]');
-    if (up || dn) {
-      const id = +(up || dn).dataset[up ? 'up' : 'down'];
-      const i = state.products.findIndex((p) => p.id === id), j = i + (up ? -1 : 1);
-      if (j < 0 || j >= state.products.length) return;
-      const list = [...state.products];
-      [list[i], list[j]] = [list[j], list[i]];
-      state.products = list;
+    if (e.target.closest('[data-newsec]')) {
+      const name = await askSection('Nueva sección');
+      if (!name) return;
+      if (sectionList().includes(name)) return toast('Ya existe una sección con ese nombre.', 'error');
+      state.settings.sections = JSON.stringify([...sectionList(), name]);
       renderMenu();
-      try { await api('/api/admin/products/order', { body: { ids: list.map((p) => p.id) } }); } catch (err) { toast(err.message, 'error'); }
+      saveMenuOrder();
+      toast(`Sección "${name}" agregada`);
+      $(`.msec[data-sec="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
     }
+    const np = e.target.closest('[data-newp]');
+    if (np) return openProduct(null, np.dataset.newp || '');
+    const sm = e.target.closest('[data-secmenu]');
+    if (sm) {
+      const name = sm.dataset.secmenu;
+      const m = UI.overlay({
+        title: name,
+        body: `<div class="stack"><button class="btn btn-block" type="button" data-secren>${icon('pencil', 15)} Cambiar nombre</button>
+          <button class="btn btn-block danger-t" type="button" data-secdel>${icon('trash', 15)} Eliminar sección</button></div>`,
+      });
+      $('[data-secren]', m.el).addEventListener('click', async () => {
+        m.close();
+        const nn = await askSection('Cambiar nombre', name);
+        if (!nn || nn === name) return;
+        if (sectionList().includes(nn)) return toast('Ya existe una sección con ese nombre.', 'error');
+        state.settings.sections = JSON.stringify(sectionList().map((s) => (s === name ? nn : s)));
+        state.products.forEach((p) => { if (p.category === name) p.category = nn; });
+        renderMenu();
+        saveMenuOrder();
+      });
+      $('[data-secdel]', m.el).addEventListener('click', async () => {
+        m.close();
+        const n = state.products.filter((p) => p.category === name).length;
+        if (n && !(await confirmDialog(`Sus ${n} ${n === 1 ? 'producto pasa' : 'productos pasan'} a "Sin sección".`, { title: `¿Eliminar "${name}"?`, ok: 'Eliminar', danger: true }))) return;
+        state.settings.sections = JSON.stringify(sectionList().filter((s) => s !== name));
+        state.products.forEach((p) => { if (p.category === name) p.category = ''; });
+        renderMenu();
+        saveMenuOrder();
+      });
+      return;
+    }
+    const pv = e.target.closest('[data-pview]');
+    if (pv) { view = pv.dataset.pview; try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* sin almacenamiento */ } renderMenu(); return; }
+    const ed = e.target.closest('[data-edit]');
+    if (ed && !justDragged) return openProduct(state.products.find((p) => p.id === +ed.dataset.edit));
   });
   $('[data-section="menu"]').addEventListener('change', async (e) => {
     const av = e.target.closest('[data-avail]');
@@ -207,22 +360,23 @@
       toast(av.checked ? `${p.name} disponible` : `${p.name} marcado como agotado`);
     } catch (err) { av.checked = !av.checked; toast(err.message, 'error'); }
   });
-
   /** Producto: apartado a pantalla completa (foto con recorte, nombre, precio…). */
-  function openProduct(p) {
-    state.editing = { p, photo: null, remove: false };
-    const cats = [...new Set(state.products.map((x) => x.category).filter(Boolean))];
+  function openProduct(p, section = '') {
+    state.editing = { p, photo: null, remove: false, src: null };
+    const secs = sectionList();
+    const cat = p ? p.category : section;
     $('#prodHead').innerHTML = `<button class="icon-btn line" type="button" data-pback aria-label="Volver al menú">${icon('arrow-left')}</button>
       <div><h1>${p ? 'Editar producto' : 'Nuevo producto'}</h1><p>${p ? esc(p.name) : 'Se agrega al final del menú'}</p></div>`;
     $('#prodBody').innerHTML = `<form class="enter" id="pForm" autocomplete="off" novalidate>
       <div class="card panel form">
-        <div class="pphoto" data-pphoto>${p?.photo ? `<img src="${esc(p.photo)}" alt="">` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`}</div>
+        <button class="pphoto" type="button" data-pphoto aria-label="Foto del producto">${p?.photo ? `<img src="${esc(p.photo)}" alt="">` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`}</button>
         <div class="chips center">
-          <label class="btn btn-sm" for="pFile">${icon('camera', 14)} <span data-plbl>${p?.photo ? 'Cambiar foto' : 'Agregar foto'}</span></label>
-          <button type="button" class="btn btn-sm btn-ghost" data-prm ${p?.photo ? '' : 'hidden'}>Quitar foto</button>
+          <label class="btn btn-sm btn-primary" for="pFile">${icon('camera', 14)} <span data-plbl>${p?.photo ? 'Cambiar foto' : 'Agregar foto'}</span></label>
+          <button type="button" class="btn btn-sm" data-preframe ${p?.photo ? '' : 'hidden'}>${icon('crop', 14)} Encuadrar</button>
+          <button type="button" class="btn btn-sm" data-prm ${p?.photo ? '' : 'hidden'}>${icon('trash', 14)} Quitar</button>
           <input type="file" accept="image/*" id="pFile" class="file-hide">
         </div>
-        <p class="field-note center">Si la foto no es cuadrada podrás encuadrarla.</p>
+        <p class="field-note center">Toca la foto para volver a encuadrarla.</p>
       </div>
       <div class="card panel form">
         <label class="field"><span>Nombre</span><input name="name" maxlength="60" value="${esc(p?.name || '')}" placeholder="Ej. Kilo de maciza"></label>
@@ -231,7 +385,7 @@
           <label class="field"><span>Precio</span><input name="price" inputmode="decimal" maxlength="9" value="${p ? esc(p.price) : ''}" placeholder="$"></label>
           <label class="field"><span>Se vende por</span><input name="unit" maxlength="30" value="${esc(p?.unit || '')}" placeholder="Ej. kilo"></label>
         </div>
-        <label class="field"><span>Categoría <small>(agrupa el menú)</small></span><input name="category" maxlength="30" value="${esc(p?.category || '')}" placeholder="Ej. Carnitas"></label>
+        <label class="field"><span>Sección</span><select name="category"><option value="" ${cat ? '' : 'selected'}>Sin sección</option>${secs.map((s) => `<option value="${esc(s)}" ${s === cat ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
         <label class="switch"><input type="checkbox" name="available" ${!p || p.available ? 'checked' : ''}><i></i>Disponible para pedir</label>
       </div>
       <div class="panel-foot">
@@ -241,29 +395,42 @@
       </div></form>`;
     const f = $('#pForm');
     enhanceCombo(f.unit, ['kilo', 'medio kilo', 'pieza', 'orden', 'orden de 5', 'litro', 'paquete'], '');
-    if (cats.length) enhanceCombo(f.category, cats, '');
+    enhanceSelects(f);
     f.price.addEventListener('input', () => { f.price.value = f.price.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); });
+    const showPhoto = (url) => {
+      $('[data-pphoto]').innerHTML = url ? `<img src="${url}" alt="">` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`;
+      $('[data-plbl]').textContent = url ? 'Cambiar foto' : 'Agregar foto';
+      $('[data-prm]').hidden = !url;
+      $('[data-preframe]').hidden = !url;
+    };
+    const frame = async (src) => {
+      const url = await cropImage(src);
+      if (!url) return;
+      state.editing.photo = url;
+      state.editing.remove = false;
+      showPhoto(url);
+    };
     $('#pFile').addEventListener('change', async (ev) => {
       const file = ev.target.files[0];
       ev.target.value = '';
       if (!file) return;
       if (!file.type.startsWith('image/')) return toast('Elige una imagen (JPG, PNG o WebP).', 'error');
-      const url = await cropImage(file);
-      if (!url) return;
-      state.editing.photo = url;
-      state.editing.remove = false;
-      $('[data-pphoto]').innerHTML = `<img src="${url}" alt="">`;
-      $('[data-plbl]').textContent = 'Cambiar foto';
-      $('[data-prm]').hidden = false;
+      state.editing.src = file; // la foto completa, para volver a encuadrarla
+      frame(file);
     });
+    // Tocar la foto (o "Encuadrar") la vuelve a abrir para acomodarla
+    const reframe = () => {
+      const src = state.editing.src || (!state.editing.remove && p?.photo);
+      if (src) frame(src); else $('#pFile').click();
+    };
+    $('[data-pphoto]').addEventListener('click', reframe);
+    $('[data-preframe]').addEventListener('click', reframe);
     $('[data-prm]').addEventListener('click', () => {
       state.editing.photo = null;
+      state.editing.src = null;
       state.editing.remove = true;
-      $('[data-pphoto]').innerHTML = `<span>${icon('image', 30)}<small>Sin foto</small></span>`;
-      $('[data-plbl]').textContent = 'Agregar foto';
-      $('[data-prm]').hidden = true;
-    });
-    $$('[data-pback]').forEach((x) => x.addEventListener('click', () => showSection('menu')));
+      showPhoto('');
+    });    $$('[data-pback]').forEach((x) => x.addEventListener('click', () => showSection('menu')));
     $('[data-pdel]')?.addEventListener('click', async () => {
       if (!(await confirmDialog(`"${p.name}" se quita del menú.`, { title: '¿Eliminar producto?', ok: 'Eliminar', danger: true }))) return;
       try {
@@ -297,11 +464,14 @@
   // =====================================================================
   //  Recorte en cuadro: arrastrar para mover, pellizcar (o la barra) para acercar
   // =====================================================================
-  function cropImage(file, { size = 900 } = {}) {
+  /** src: un archivo recién elegido o la dirección de una foto ya guardada (para volver a encuadrarla). */
+  function cropImage(src, { size = 900 } = {}) {
     return new Promise((resolve) => {
-      const url = URL.createObjectURL(file);
+      const isFile = src instanceof Blob;
+      const url = isFile ? URL.createObjectURL(src) : src;
       const img = new Image();
-      img.onerror = () => { URL.revokeObjectURL(url); toast('No se pudo abrir esa imagen.', 'error'); resolve(null); };
+      if (!isFile) img.crossOrigin = 'anonymous';
+      img.onerror = () => { if (isFile) URL.revokeObjectURL(url); toast('No se pudo abrir esa imagen.', 'error'); resolve(null); };
       img.onload = () => {
         const wrap = document.createElement('div');
         wrap.className = 'crop-screen';
@@ -380,7 +550,7 @@
         const close = (val) => {
           removeEventListener('resize', layout);
           wrap.classList.remove('open');
-          setTimeout(() => { wrap.remove(); URL.revokeObjectURL(url); }, 280);
+          setTimeout(() => { wrap.remove(); if (isFile) URL.revokeObjectURL(url); }, 280);
           resolve(val);
         };
         $$('[data-cx]', wrap).forEach((b) => b.addEventListener('click', () => close(null)));
@@ -404,29 +574,40 @@
   // =====================================================================
   //  Archivo: lo entregado y cancelado de cada día, con lo vendido
   // =====================================================================
+  // Lo de cada día se guarda en memoria: al volver a abrir ya está ahí (sin parpadeo) y se actualiza en silencio
+  const archCache = {};
+  async function fetchArchive(day) {
+    const d = await api('/api/admin/archive?day=' + day);
+    archCache[d.day] = d;
+    return d;
+  }
   async function renderArchive() {
+    const day = state.archiveDay;
+    const cached = archCache[day];
+    if (cached) paintArchive(cached);
+    try {
+      const d = await fetchArchive(day);
+      if (state.section !== 'archive' || state.archiveDay !== day) return;
+      if (!cached || JSON.stringify(cached) !== JSON.stringify(d)) paintArchive(d);
+    } catch (err) { if (!cached) $('#archiveBody').innerHTML = `<p class="empty">${esc(err.message)}</p>`; }
+  }
+  function paintArchive(d) {
     const box = $('#archiveBody');
-    box.innerHTML = '<div class="skel" style="height:110px"></div><div class="skel" style="height:220px;margin-top:12px"></div>';
-    let d;
-    try { d = await api('/api/admin/archive?day=' + state.archiveDay); } catch (err) { box.innerHTML = `<p class="empty">${esc(err.message)}</p>`; return; }
-    if (state.section !== 'archive') return;
-    state.archiveDay = d.day;
     const days = d.days.includes(d.today) ? d.days : [d.today, ...d.days];
     const i = days.indexOf(d.day);
     const s = d.summary;
     $('#archDay').innerHTML = `<button class="icon-btn line" type="button" data-aday="${days[i + 1] || ''}" ${days[i + 1] ? '' : 'disabled'} aria-label="Día anterior">${icon('chevron-left')}</button>
-      <label class="arch-date"><b>${d.day === d.today ? 'Hoy' : esc(dayLong(d.day))}</b><small>${d.day === d.today ? esc(dayLong(d.day)) : ''}</small><input type="date" value="${d.day}" max="${d.today}" data-apick aria-label="Elegir día"></label>
+      <label class="arch-date"><b>${d.day === d.today ? 'Hoy' : esc(dayLong(d.day))}</b><small>${d.day === d.today ? esc(dayLong(d.day)) : 'Toca para elegir otro día'}</small><input type="date" value="${d.day}" max="${d.today}" data-apick aria-label="Elegir día"></label>
       <button class="icon-btn line" type="button" data-aday="${i > 0 ? days[i - 1] : ''}" ${i > 0 ? '' : 'disabled'} aria-label="Día siguiente">${icon('chevron-right')}</button>`;
-    box.innerHTML = `<div class="enter">
-      <div class="arch-stats">
+    box.innerHTML = `<div class="arch-stats">
         <div class="stat"><b>${money(s.sales)}</b><small>Vendido</small></div>
         <div class="stat"><b>${s.delivered}</b><small>${s.delivered === 1 ? 'Pedido entregado' : 'Pedidos entregados'}</small></div>
       </div>
       ${s.items.length ? `<section class="card panel"><div class="section-t">Lo que se vendió</div>
         <ul class="arch-items">${s.items.map((x) => `<li><b>${x.qty}</b><span>${esc(x.name)}${x.unit ? ` <small>${esc(x.unit)}</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}
           ${s.delivery ? `<li class="muted"><b></b><span>Envíos</span><em>${money(s.delivery)}</em></li>` : ''}</ul></section>` : ''}
-      <section class="card panel"><div class="section-t">Pedidos</div>
-        ${d.orders.length ? `<ul class="arch-list">${d.orders.map((o) => `<li class="${o.status}">
+      <section class="card panel"><div class="section-t">Pedidos entregados</div>
+        ${d.orders.length ? `<ul class="arch-list">${d.orders.map((o) => `<li>
           <details><summary><span class="tm">${esc(timeOf(o.updated_at))}</span>
             <span class="t"><b>${esc(o.name)}</b><small>${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${o.items.reduce((t, x) => t + x.qty, 0)} productos</small></span>
             <em>${money(o.total)}</em></summary>
@@ -438,10 +619,9 @@
               ${o.delivery_fee ? `<p><b>Envío</b> ${money(o.delivery_fee)}</p>` : ''}
               ${o.notes ? `<p><b>Notas</b> ${esc(o.notes)}</p>` : ''}
             </div></details></li>`).join('')}</ul>`
-          : `<p class="nx-empty">${d.day === d.today ? 'Aún no hay pedidos entregados hoy.' : 'Sin pedidos ese día.'}</p>`}
-      </section></div>`;
-  }
-  $('[data-section="archive"]').addEventListener('click', (e) => {
+          : `<p class="nx-empty">${d.day === d.today ? 'Aún no hay pedidos entregados hoy.' : 'Sin pedidos entregados ese día.'}</p>`}
+      </section>`;
+  }  $('[data-section="archive"]').addEventListener('click', (e) => {
     const b = e.target.closest('[data-aday]');
     if (b && b.dataset.aday) { state.archiveDay = b.dataset.aday; renderArchive(); }
   });
@@ -453,54 +633,65 @@
   // =====================================================================
   //  Ajustes
   // =====================================================================
+  const ETAS = ['5 a 10 min', '10 a 15 min', '15 a 20 min', '20 a 30 min', '30 a 45 min', '45 a 60 min', '1 a 1½ horas', '1½ a 2 horas'];
+  const DAY_FULL = { 0: 'Domingo', 1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado' };
   function renderSettings() {
     const s = state.settings;
-    const opt = (v, cur, l) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`;
-    const hourOpts = (cur) => { const list = []; for (let m = 5 * 60; m <= 23 * 60 + 30; m += 30) list.push(m); const c = UI.toMin(cur || '07:00'); if (!list.includes(c)) list.push(c); return list.sort((a, b) => a - b).map((m) => opt(hm(m), cur, label12(m))).join(''); };
-    const days = String(s.days ?? '').split(',').filter(Boolean).map(Number);
-    const url = BOOT.menuUrl;
-    $('#settingsBody').innerHTML = `<form class="enter" id="sForm" autocomplete="off">
+    const opt = (v, cur, l) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`;
+    const etaOpts = (cur) => (ETAS.includes(cur) || !cur ? ETAS : [cur, ...ETAS]).map((x) => opt(x, cur, x)).join('');
+    const week = state.week;
+    $('#settingsBody').innerHTML = `<form id="sForm" autocomplete="off">
       <div class="card panel form">
-        <div class="section-t">Pedidos en línea</div>
-        <label class="switch"><input type="checkbox" name="accepting" ${s.accepting === '1' ? 'checked' : ''}><i></i>Recibir pedidos en línea</label>
-        <p class="field-note" style="margin-top:-6px">Apágalo si se terminó la comida o necesitas una pausa.</p>
+        <div class="section-t">Pedidos</div>
+        <label class="switch"><input type="checkbox" name="accepting" ${s.accepting === '1' ? 'checked' : ''}><i></i>Pedidos en línea</label>
         <label class="switch"><input type="checkbox" name="delivery" ${s.delivery === '1' ? 'checked' : ''}><i></i>Servicio a domicilio</label>
         <div class="grid-2">
           <label class="field"><span>Costo de envío</span><input name="delivery_fee" inputmode="decimal" value="${esc(s.delivery_fee)}" placeholder="Por confirmar"></label>
           <label class="field"><span>Mínimo a domicilio</span><input name="min_delivery" inputmode="decimal" value="${esc(+s.min_delivery ? s.min_delivery : '')}" placeholder="Sin mínimo"></label>
         </div>
-        <p class="field-note" style="margin-top:-6px">Deja el envío vacío si lo confirmas por WhatsApp; escribe 0 si es gratis.</p>
         <div class="grid-2">
-          <label class="field"><span>Listo para recoger en</span><input name="eta_pickup" maxlength="40" value="${esc(s.eta_pickup)}" placeholder="15 a 20 min"></label>
-          <label class="field"><span>A domicilio llega en</span><input name="eta_delivery" maxlength="40" value="${esc(s.eta_delivery)}" placeholder="30 a 45 min"></label>
+          <label class="field"><span>Listo para recoger en</span><select name="eta_pickup">${etaOpts(s.eta_pickup)}</select></label>
+          <label class="field"><span>A domicilio llega en</span><select name="eta_delivery">${etaOpts(s.eta_delivery)}</select></label>
         </div>
       </div>
       <div class="card panel form">
         <div class="section-t">Horario</div>
-        <div class="grid-2">
-          <label class="field"><span>Abre</span><select name="open">${hourOpts(s.open)}</select></label>
-          <label class="field"><span>Cierra</span><select name="close">${hourOpts(s.close)}</select></label>
-        </div>
-        <div class="field"><span>Días que abre</span>
-          <div class="chips day-chips">${[1, 2, 3, 4, 5, 6, 0].map((k) => `<button type="button" class="chip ${days.includes(k) ? 'on' : ''}" data-day="${k}" aria-pressed="${days.includes(k)}">${DOW[k]}</button>`).join('')}</div></div>
+        <div class="week">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<div class="wday ${week[d].on ? '' : 'off'}" data-wd="${d}">
+            <label class="switch sm"><input type="checkbox" data-won ${week[d].on ? 'checked' : ''}><i></i><b>${DAY_FULL[d]}</b></label>
+            <span class="wtimes"><input type="time" data-wopen value="${esc(week[d].open)}" aria-label="${DAY_FULL[d]}: abre"><span>a</span><input type="time" data-wclose value="${esc(week[d].close)}" aria-label="${DAY_FULL[d]}: cierra"></span>
+            <span class="wclosed">Cerrado</span>
+          </div>`).join('')}</div>
+        <button class="mini-link" type="button" data-wcopy>Usar el horario del lunes en todos los días abiertos</button>
       </div>
       <div class="card panel form">
-        <div class="section-t">Negocio</div>
+        <div class="section-t">App</div>
         <label class="field"><span>Nombre</span><input name="shop_name" value="${esc(s.shop_name)}" maxlength="80"></label>
         <label class="field"><span>Teléfono</span><input name="phone" type="tel" inputmode="tel" value="${esc(s.phone)}" maxlength="20"></label>
         <label class="field"><span>WhatsApp <small>(los clientes te escriben aquí)</small></span><input name="whatsapp" type="tel" inputmode="tel" value="${esc(s.whatsapp)}" maxlength="20" placeholder="10 dígitos"></label>
         <label class="field"><span>Dirección</span><input name="address" value="${esc(s.address)}" maxlength="160" placeholder="Calle, número, colonia y ciudad"></label>
-        <label class="field"><span>Enlace de Google Maps <small>(botón "Abrir en Google Maps")</small></span><input name="maps_url" type="url" inputmode="url" value="${esc(s.maps_url)}" maxlength="300"></label>
-        <label class="field"><span>Ubicación en el mapa <small>(latitud, longitud)</small></span><input name="maps_coords" inputmode="decimal" value="${esc(s.maps_coords)}" maxlength="60"></label>
+      </div>
+      <div class="card panel form">
+        <div class="section-t">Ubicación</div>
+        <p class="field-note">En Google Maps busca tu negocio, toca <b>Compartir</b> → <b>Copiar enlace</b> y pégalo aquí. El mapa se acomoda solo.</p>
+        <a class="btn btn-block" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.shop_name + ' ' + (s.address || 'Nogales Sonora'))}" target="_blank" rel="noopener">${icon('map-pin', 15)} Abrir Google Maps</a>
+        <label class="field"><span>Enlace de Google Maps</span><input name="maps_url" type="url" inputmode="url" value="${esc(s.maps_url)}" maxlength="300" placeholder="https://maps.app.goo.gl/…" data-maplink></label>
+        <p class="field-note" data-mapnote></p>
+        <div class="map-frame map-prev" data-mapprev></div>
       </div>
       <div class="card panel form">
         <div class="section-t">Página principal</div>
-        <div class="hero-prev" data-heroprev><b></b></div>
+        <p class="field-note">Así se ve la portada para tus clientes. Toca la imagen para volver a encuadrarla.</p>
+        <div class="hero hero-sim" data-heroprev role="button" tabindex="0" aria-label="Portada">
+          <div class="hero-t"><h1 data-herotxt></h1><span class="state"><i></i>Abierto · cierra 7:00 pm</span></div>
+          <img class="hero-logo" src="assets/img/logo.png" alt="" data-herologo>
+        </div>
         <div class="chips">
-          <label class="btn btn-sm" for="heroInput">${icon('image', 14)} <span data-herolbl>Agregar imagen</span></label>
-          <button type="button" class="btn btn-sm btn-ghost" data-herorm>Quitar imagen</button>
+          <label class="btn btn-sm btn-primary" for="heroInput">${icon('image', 14)} <span data-herolbl>Agregar imagen</span></label>
+          <button type="button" class="btn btn-sm" data-heroframe>${icon('crop', 14)} Encuadrar</button>
+          <button type="button" class="btn btn-sm" data-herorm>${icon('trash', 14)} Quitar imagen</button>
           <input type="file" accept="image/*" id="heroInput" class="file-hide">
         </div>
+        <label class="field" data-dimrow><span>Oscurecer la foto <small data-dimval></small></span><input type="range" name="hero_dim" min="0" max="85" step="5" value="${esc(s.hero_dim || 45)}" class="range"></label>
         <label class="field"><span>Texto de la portada</span><input name="tagline" value="${esc(s.tagline)}" maxlength="120" placeholder="Ej. Carnitas y chicharrones, recién hechos."></label>
       </div>
       <div class="card panel form">
@@ -510,7 +701,7 @@
         <button class="btn" type="button" data-notiftest hidden>${icon('bell', 15)} Probar aviso</button>
       </div>
       <div class="card panel form">
-        <div class="section-t">App</div>
+        <div class="section-t">Instalar app</div>
         ${UI.app.standalone() ? `<p class="field-note">${icon('check', 14)} Ya la estás usando como app.</p>`
           : `<p class="field-note">Instala la app en tu pantalla de inicio. Es la misma que usan tus clientes; para entrar al panel toca "Acceso administrador" al final de la página.</p>
              <button class="btn btn-primary" type="button" data-install>${icon('smartphone', 15)} Instalar app</button>`}
@@ -523,10 +714,11 @@
     </form>`;
     const f = $('#sForm');
     enhanceSelects(f);
+    bindWeek(f);
+    bindMap(f);
     bindHero(f);
     bindNotify(f);
     $('[data-install]', f)?.addEventListener('click', () => UI.app.install());
-    $$('.day-chips .chip', f).forEach((c) => c.addEventListener('click', () => { c.classList.toggle('on'); c.setAttribute('aria-pressed', String(c.classList.contains('on'))); }));
     ['delivery_fee', 'min_delivery'].forEach((k) => f[k].addEventListener('input', () => { f[k].value = f[k].value.replace(/[^\d.]/g, ''); }));
     $('[data-logout]', f).addEventListener('click', () => {
       const form = document.createElement('form');
@@ -538,16 +730,19 @@
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = Object.fromEntries(new FormData(f));
+      delete data.maps_url; // la ubicación se guarda sola al pegar el enlace
       data.accepting = f.accepting.checked;
       data.delivery = f.delivery.checked;
-      data.days = $$('.day-chips .chip.on', f).map((c) => +c.dataset.day);
-      if (!data.days.length) return toast('Elige al menos un día que abra.', 'error');
-      if (data.close <= data.open) return toast('La hora de cierre debe ser después de la apertura.', 'error');
+      data.hours = readWeek(f);
+      if (!Object.values(data.hours).some((x) => x.on)) return toast('Elige al menos un día que abra.', 'error');
+      const bad = Object.entries(data.hours).find(([, x]) => x.on && (!x.open || !x.close || x.close <= x.open));
+      if (bad) return toast(`El ${DAY_FULL[bad[0]].toLowerCase()} la hora de cierre debe ser después de la apertura.`, 'error', 5000);
       const btn = $('[data-save]', f);
       btn.disabled = true;
       try {
         const r = await api('/api/admin/settings', { body: data });
         state.settings = r.settings;
+        state.week = data.hours;
         $('#shopName').textContent = r.settings.shop_name;
         paintShopState();
         toast('Ajustes guardados');
@@ -555,31 +750,110 @@
       btn.disabled = false;
     });
   }
+  // ---------- Horario: cada día con su propio horario ----------
+  function readWeek(f) {
+    const h = {};
+    $$('[data-wd]', f).forEach((row) => { h[row.dataset.wd] = { on: $('[data-won]', row).checked, open: $('[data-wopen]', row).value, close: $('[data-wclose]', row).value }; });
+    return h;
+  }
+  function bindWeek(f) {
+    $$('[data-wd]', f).forEach((row) => $('[data-won]', row).addEventListener('change', (e) => row.classList.toggle('off', !e.target.checked)));
+    $('[data-wcopy]', f).addEventListener('click', () => {
+      const mon = $('[data-wd="1"]', f);
+      const o = $('[data-wopen]', mon).value, c = $('[data-wclose]', mon).value;
+      $$('[data-wd]', f).forEach((row) => { if ($('[data-won]', row).checked) { $('[data-wopen]', row).value = o; $('[data-wclose]', row).value = c; } });
+      toast('Listo: falta tocar Guardar ajustes', 'info');
+    });
+  }
+  // ---------- Ubicación: con el enlace de Google Maps basta ----------
+  function bindMap(f) {
+    const note = $('[data-mapnote]', f), prev = $('[data-mapprev]', f), inp = $('[data-maplink]', f);
+    const paint = () => {
+      const c = String(state.settings.maps_coords || '').replace(/\s+/g, '');
+      prev.innerHTML = c ? `<iframe src="https://www.google.com/maps?q=${c}&z=17&output=embed&hl=es" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Ubicación en el mapa"></iframe>` : '';
+      prev.hidden = !c;
+    };
+    let last = inp.value.trim();
+    const resolve = async () => {
+      const url = inp.value.trim();
+      if (!url || url === last) return;
+      last = url;
+      note.textContent = 'Buscando la ubicación…';
+      note.className = 'field-note';
+      try {
+        const r = await api('/api/admin/maps', { body: { url } });
+        state.settings = r.settings;
+        note.textContent = `Listo: ${r.place ? r.place + ' · ' : ''}así se verá en tu página.`;
+        note.className = 'field-note ok-t';
+        paint();
+      } catch (err) { note.textContent = err.message; note.className = 'field-note danger-t'; last = ''; }
+    };
+    inp.addEventListener('change', resolve);
+    inp.addEventListener('paste', () => setTimeout(resolve, 50));
+    paint();
+  }
+  // ---------- Portada: vista previa igual que la página, oscurecido y encuadre ----------
+  /** Achica la foto original (para guardarla y poder volver a encuadrar sin perder calidad). */
+  function shrink(file, max = 2000) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k);
+        c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
   function bindHero(f) {
-    const prev = $('[data-heroprev]', f), rm = $('[data-herorm]', f);
+    const prev = $('[data-heroprev]', f), rm = $('[data-herorm]', f), fr = $('[data-heroframe]', f), dim = f.hero_dim;
     const paint = () => {
       const img = state.settings.hero_image;
       prev.classList.toggle('has-img', !!img);
-      prev.style.backgroundImage = img ? `url("${img}")` : '';
-      $('b', prev).innerHTML = esc(f.tagline.value.trim() || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+      prev.style.setProperty('--img', img ? `url("${img}")` : 'none');
+      prev.style.setProperty('--dim', String((+dim.value || 0) / 100));
+      $('[data-herologo]', prev).hidden = !!img;
+      $('[data-herotxt]', prev).innerHTML = esc(f.tagline.value.trim() || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+      $('[data-dimval]', f).textContent = `${dim.value}%`;
+      $('[data-dimrow]', f).hidden = !img;
       rm.hidden = !img;
+      fr.hidden = !img;
       $('[data-herolbl]', f).textContent = img ? 'Cambiar imagen' : 'Agregar imagen';
     };
     const send = async (body, ok) => {
       try { const r = await api('/api/admin/hero', { body }); state.settings = r.settings; paint(); toast(ok); } catch (err) { toast(err.message, 'error', 5000); }
     };
+    const frame = async (src, original) => {
+      const url = await cropImage(src, { size: 1200 });
+      if (url) send({ photo: url, original: original || '' }, 'Portada guardada');
+    };
     f.tagline.addEventListener('input', paint);
+    dim.addEventListener('input', paint);
     $('#heroInput', f).addEventListener('change', async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file || !file.type.startsWith('image/')) return;
-      const url = await cropImage(file, { size: 1200 });
-      if (url) send({ photo: url }, 'Imagen de portada guardada');
+      frame(file, await shrink(file));
     });
-    rm.addEventListener('click', () => send({ remove: true }, 'Imagen quitada'));
+    // Tocar la portada (o "Encuadrar") la vuelve a abrir con la foto completa
+    const reframe = () => {
+      const src = state.settings.hero_original || state.settings.hero_image;
+      if (src) frame(src); else $('#heroInput', f).click();
+    };
+    prev.addEventListener('click', reframe);
+    fr.addEventListener('click', reframe);
+    rm.addEventListener('click', async () => {
+      if (!(await confirmDialog('La foto se borra y la portada queda con el logo.', { title: '¿Quitar la imagen?', ok: 'Quitar', danger: true }))) return;
+      send({ remove: true }, 'Imagen quitada');
+    });
     paint();
-  }
-  // =====================================================================
+  }  // =====================================================================
   //  Compartir: enlace y QR para pedir
   // =====================================================================
   function renderShare() {
@@ -708,8 +982,9 @@
   $('#shopName').textContent = state.settings.shop_name;
   $('#homeDate').textContent = dayLong(BOOT.today);
   renderOrders();
-  const start = Object.keys(HASHES).find((k) => HASHES[k] && HASHES[k] === location.hash.slice(1));
-  if (start) showSection(start, { instant: true });
+  // La app siempre abre en Pedidos; el historial de hoy se carga en segundo plano para que ya esté listo
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sin historial */ }
+  setTimeout(() => fetchArchive(BOOT.today).catch(() => {}), 1200);
   state.push = false;
   if (UI.notifyOn() && UI.pushSupported()) UI.pushSubscribe().then((ok) => { state.push = !!ok; }).catch(() => { state.push = false; });
 })();
