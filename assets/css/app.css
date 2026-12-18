@@ -1770,3 +1770,30 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .hero-free .hx-title { max-width: 60cqw; font-size: 9.4cqw; }
 .menu-note { margin: 0 0 10px; font-size: 13px; color: var(--text-2); }
 .wz .step-h { margin-bottom: 12px; }
+/* Pedido en tarjeta corta; al tocarla sube la hoja con todo */
+.ocard.oc-mini { cursor: pointer; gap: 8px; }
+.oc-mini .oc-name { margin: 0; }
+.oc-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--text-2); }
+.oc-sum > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oc-sum > b { flex: none; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+.oc-sum > b small { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.oc-row { display: flex; gap: 8px; margin-top: 4px; }
+.oc-row [data-st] { flex: 1; min-width: 0; }
+.oc-row .oc-more { flex: none; width: 46px; padding: 0; }
+.order-sheet .modal-head h2 { font-size: 18px; }
+.os { display: grid; gap: 12px; }
+.os-contact { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+.os-contact > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.os-code { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.os .oc-items { margin: 0; }
+.os-tot { display: grid; gap: 6px; margin: 0; padding: 12px 14px; border-radius: var(--r-sm); background: var(--bg); }
+.os-tot div { display: flex; justify-content: space-between; font-size: 14px; color: var(--text-2); }
+.os-tot dd, .os-tot dt { margin: 0; }
+.os-tot .tot { padding-top: 6px; border-top: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 16px; }
+.os .oc-actions { margin-top: 4px; }
+/* Portada: botones de imagen y restaurar en un mismo renglón */
+.hero-sim ~ .chips { display: flex; flex-wrap: nowrap; gap: 6px; }
+.hero-sim ~ .chips .btn { flex: 0 1 auto; min-width: 0; padding: 0 10px; font-size: 12.5px; white-space: nowrap; }
+.hero-sim ~ .chips .btn .ico { flex: none; }
+.hero-sim ~ .chips .btn { padding: 0 8px; gap: 5px; font-size: 12px; }
+.hero-sim ~ .chips .btn .ico { width: 13px; height: 13px; }

@@ -44,26 +44,55 @@
   const waHref = (o, st) => `${waLink(o.phone, state.settings.whatsapp_cc || '52')}?text=${encodeURIComponent(waText(o, st))}`;
   const mapHref = (o) => (o.location ? `https://www.google.com/maps/search/?api=1&query=${o.location}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address + ', Nogales, Sonora')}`);
 
+  // Tarjeta corta: lo importante y el siguiente paso. Al tocarla sube una hoja con todo lo del cliente.
+  const itemsLine = (o) => o.items.map((x) => `${x.qty}× ${x.name}`).join(', ');
+  const totalHTML = (o) => `${money(o.total)}${o.delivery_fee === null ? ' <small>+ envío</small>' : ''}`;
   function orderCard(o) {
     const n = nextStep(o);
-    return `<article class="ocard st-${o.status}" data-oid="${o.id}">
+    return `<article class="ocard oc-mini st-${o.status}" data-oid="${o.id}" tabindex="0" aria-label="Pedido de ${esc(o.name)}">
       <div class="oc-top"><span class="oc-kind ${o.kind}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 14)} ${o.kind === 'domicilio' ? 'Envío a domicilio' : 'Para recoger'}</span>
         <span class="oc-time" data-ago="${esc(o.created_at)}">${esc(timeOf(o.created_at))} · ${esc(ago(o.created_at))}</span></div>
       <div class="oc-name"><b>${esc(o.name)}</b><span class="oc-st">${esc(STATUS[o.status])}</span></div>
-      <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
-      ${o.kind === 'domicilio' ? `<a class="oc-addr" href="${esc(mapHref(o))}" target="_blank" rel="noopener">${icon('map-pin', 15)}<span>${esc(o.address)}${o.address_ref ? `<small>${esc(o.address_ref)}</small>` : ''}</span>${icon('external', 14)}</a>` : ''}
-      ${o.notes ? `<p class="oc-notes">${icon('message', 14)} ${esc(o.notes)}</p>` : ''}
-      <div class="oc-total"><span>#${esc(o.code)} · ${esc(phoneFmt(o.phone))}</span><b>${money(o.total)}${o.delivery_fee === null ? ' <small>+ envío</small>' : ''}</b></div>
-      <div class="oc-actions">
-        <button class="btn btn-primary btn-block" type="button" data-st="${n.st}">${icon(n.ic, 16)} ${n.label}</button>
-        <div class="row2">
-          ${UI.waBtn(waHref(o), 'WhatsApp', '', '')}
-          <a class="btn" href="tel:${esc(digits(o.phone))}">${icon('phone', 15)} Llamar</a>
-        </div>
-        <button class="btn btn-ghost btn-block oc-cancel" type="button" data-st="cancelado">Cancelar pedido</button>
+      <div class="oc-sum"><span>${esc(itemsLine(o))}</span><b>${totalHTML(o)}</b></div>
+      <div class="oc-row">
+        <button class="btn btn-primary" type="button" data-st="${n.st}">${icon(n.ic, 16)} ${n.label}</button>
+        <button class="btn oc-more" type="button" data-more aria-label="Ver detalles">${icon('chevron-up', 18)}</button>
       </div></article>`;
   }
-  // Filtro deslizable: Nuevos · Preparando · Listos · En camino
+  /** Hoja que sube desde abajo con toda la información del pedido y del cliente. */
+  function openOrder(o) {
+    const n = nextStep(o);
+    const f = o.delivery_fee;
+    const m = UI.overlay({
+      title: esc(o.name),
+      className: 'order-sheet',
+      body: `<div class="os">
+        <div class="oc-top"><span class="oc-kind ${o.kind}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 14)} ${o.kind === 'domicilio' ? 'Envío a domicilio' : 'Para recoger'}</span>
+          <span class="oc-time">${esc(timeOf(o.created_at))} · ${esc(STATUS[o.status])}</span></div>
+        <div class="os-contact"><span>${icon('phone', 15)} ${esc(phoneFmt(o.phone))}</span><span class="os-code">#${esc(o.code)}</span></div>
+        <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
+        ${o.kind === 'domicilio' ? `<a class="oc-addr" href="${esc(mapHref(o))}" target="_blank" rel="noopener">${icon('map-pin', 15)}<span>${esc(o.address)}${o.address_ref ? `<small>${esc(o.address_ref)}</small>` : ''}</span>${icon('external', 14)}</a>` : ''}
+        ${o.notes ? `<p class="oc-notes">${icon('message', 14)} ${esc(o.notes)}</p>` : ''}
+        <dl class="os-tot">
+          ${o.kind === 'domicilio' ? `<div><dt>Pedido</dt><dd>${money(o.subtotal)}</dd></div><div><dt>Envío</dt><dd>${f === null ? 'Por confirmar' : f ? money(f) : 'Gratis'}</dd></div>` : ''}
+          <div class="tot"><dt>Total</dt><dd>${totalHTML(o)}</dd></div>
+        </dl>
+        <div class="oc-actions">
+          <button class="btn btn-primary btn-block" type="button" data-st="${n.st}">${icon(n.ic, 16)} ${n.label}</button>
+          <div class="row2">
+            ${UI.waBtn(waHref(o), 'WhatsApp', '', '')}
+            <a class="btn" href="tel:${esc(digits(o.phone))}">${icon('phone', 15)} Llamar</a>
+          </div>
+          <button class="btn btn-ghost btn-block oc-cancel" type="button" data-st="cancelado">Cancelar pedido</button>
+        </div></div>`,
+    });
+    m.el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-st]');
+      if (!b) return;
+      m.close();
+      setTimeout(() => setStatus(o, b.dataset.st, null), 260);
+    });
+  }  // Filtro deslizable: Nuevos · Preparando · Listos · En camino
   const FILTERS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino']];
   let ofilter = 'nuevo';
   const inFilter = (o, f = ofilter) => o.status === f;
@@ -157,14 +186,22 @@
       if (reduceMotion) renderOrders(); else row.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(30%)' }], { duration: 220, easing: 'ease-in' }).onfinish = renderOrders;
       return;
     }
-    const b = e.target.closest('[data-st]');
-    if (!b) return;
-    const card = b.closest('[data-oid]');
-    const o = state.orders.find((x) => x.id === +card.dataset.oid);
+    const card = e.target.closest('[data-oid]');
+    const o = card && state.orders.find((x) => x.id === +card.dataset.oid);
     if (!o) return;
-    const st = b.dataset.st;
+    const b = e.target.closest('[data-st]');
+    if (b) return setStatus(o, b.dataset.st, b);
+    if (!e.target.closest('a')) openOrder(o);
+  });
+  $('#ordersList').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('.ocard[data-oid]')) return;
+    const o = state.orders.find((x) => x.id === +e.target.dataset.oid);
+    if (o) openOrder(o);
+  });
+  async function setStatus(o, st, b) {
+    const card = $(`#ordersList [data-oid="${o.id}"]`);
     if (st === 'cancelado' && !(await confirmDialog(`El pedido de ${o.name} se cancela y se borra. No se puede deshacer.`, { title: '¿Cancelar el pedido?', ok: 'Sí, cancelar', danger: true }))) return;
-    b.disabled = true;
+    if (b) b.disabled = true;
     const prev = o.status;
     try {
       const r = await api(`/api/admin/orders/${o.id}/status`, { body: { status: st } });
@@ -173,22 +210,22 @@
       const undo = { label: 'Deshacer', run: async () => { await api(`/api/admin/orders/${o.id}/status`, { body: { status: prev } }).catch((er) => toast(er.message, 'error')); loadOrders(); } };
       if (done) {
         // Se va al archivo con una salida suave
-        const h = card.offsetHeight;
+        const h = card?.offsetHeight || 0;
         const finish = () => { state.orders = state.orders.filter((x) => x.id !== o.id); if (st === 'cancelado') addCancelled(o, 'negocio'); renderOrders(); };
-        if (reduceMotion) finish();
+        if (reduceMotion || !card) finish();
         else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = finish;
         if (st === 'entregado') { toast('Entregado · se guardó en el Historial', 'ok', 6000, undo); fetchArchive(BOOT.today).catch(() => {}); } else toast('Pedido cancelado y borrado', 'ok', 5000);
       } else {
         Object.assign(o, r.order);
         // Sale de este grupo con la misma salida suave y pasa al de su nuevo estado
-        const h = card.offsetHeight;
-        if (reduceMotion) renderOrders();
+        const h = card?.offsetHeight || 0;
+        if (reduceMotion || !card) renderOrders();
         else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = renderOrders;
         // Avisar al cliente por WhatsApp del nuevo estado
         toast(`${first(o.name)} · ${STATUS[st]}`, 'ok', 7000, { label: 'Avisar por WhatsApp', run: () => window.open(waHref(o, st), '_blank') });
       }
-    } catch (err) { toast(err.message, 'error', 5000); b.disabled = false; }
-  });
+    } catch (err) { toast(err.message, 'error', 5000); if (b) b.disabled = false; }
+  }
 
   // =====================================================================
   //  Menú
@@ -760,10 +797,10 @@
         </div>
         <label class="switch"><input type="checkbox" data-logoshow><i></i>Mostrar el logo</label>
         <label class="field" data-logosizerow><span>Tamaño del logo <small data-logosizeval></small></span><input type="range" min="14" max="60" step="1" class="range" data-logosize></label>
-        <button type="button" class="btn btn-sm" data-heroreset>${icon('rotate-ccw', 14)} Acomodar como al inicio</button>
         <div class="chips">
           <label class="btn btn-sm btn-primary" for="heroInput">${icon('image', 14)} <span data-herolbl>Agregar imagen</span></label>
           <button type="button" class="btn btn-sm" data-herorm>${icon('trash', 14)} Quitar imagen</button>
+          <button type="button" class="btn btn-sm" data-heroreset>${icon('undo', 14)} Restaurar como al inicio</button>
           <input type="file" accept="image/*" id="heroInput" class="file-hide">
         </div>
         <label class="field" data-dimrow><span>Oscurecer la foto <small data-dimval></small></span><input type="range" name="hero_dim" min="0" max="85" step="5" value="${esc(s.hero_dim || 45)}" class="range"></label>
