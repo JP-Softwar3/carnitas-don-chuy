@@ -1731,3 +1731,42 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .done-fin .sum dd { font-weight: 500; }
 .done-fin .sum div:last-child dd { font-weight: 500; }
 .done-fin .sum div:last-child dd { font-weight: 400; color: var(--text); }
+
+/* ----- Don Chuy v5 ----- */
+/* Portada libre: todo se mide con el ancho del cuadro, así la vista previa y la página quedan idénticas */
+.hero.hero-free { display: block; position: relative; isolation: isolate; container-type: inline-size; aspect-ratio: 1 / 1; min-height: 0; padding: 0; overflow: hidden; }
+.hero-free > [data-herobox] { position: absolute; inset: 0; }
+.hero-free .hx { position: absolute; margin: 0; }
+.hero-free .hx-title { width: max-content; max-width: 88cqw; font-size: 10.6cqw; font-weight: 600; line-height: 1.02; letter-spacing: -.03em; color: #fff; }
+.hero-free .state { gap: 2cqw; margin: 0; padding: 1.4cqw 2.8cqw; border-radius: 2.2cqw; font-size: 3.6cqw; white-space: nowrap; }
+.hero-free .state i { width: 1.9cqw; height: 1.9cqw; }
+.hero-free .hero-logo { height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 2cqw 6cqw rgba(0, 0, 0, .25); }
+.hero-free .hero-logo[hidden] { display: none; }
+.hero-sim.hero-free { padding: 0; }
+.hero-sim .hx { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.hero-sim .hx-drag { z-index: 5; cursor: grabbing; outline: 2px dashed rgba(255, 255, 255, .85); outline-offset: 4px; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .35)); }
+.hero-sim .hero-logo.hx-drag { outline-offset: 3px; }
+.hero-sim.arranging::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; background-image: linear-gradient(rgba(255, 255, 255, .12) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .12) 1px, transparent 1px); background-size: 25% 25%; }
+.hero-sim img { -webkit-user-drag: none; }
+[data-heroreset] { justify-self: start; }
+/* Píldoras de categorías con foto redonda */
+.cpills { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 14px; padding: 2px 16px 4px; scroll-padding: 0 16px; }
+.wz .cpills { margin: 0 -20px 14px; padding: 2px 20px 4px; }
+.cpills::-webkit-scrollbar { display: none; }
+.cpill { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 5px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--text); font: 500 14px var(--font); white-space: nowrap; cursor: pointer; transition: color .2s ease, border-color .2s ease, background-color .2s ease; }
+.cpill.on { background: var(--text); border-color: var(--text); color: #fff; }
+.cpill.soltando { background: #fff !important; border-color: var(--border) !important; color: var(--text) !important; }
+.cpill.llegando { background: transparent !important; border-color: transparent !important; color: #fff !important; }
+.cpills .pildora-movil { border-radius: 999px; }
+.cpill-ph { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; overflow: hidden; background: var(--bg); color: var(--text-2); }
+.cpill.on .cpill-ph, .cpill.llegando .cpill-ph { background: rgba(255, 255, 255, .14); color: #fff; }
+.cpill-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cpill-ph .cpill-logo { object-fit: contain; }
+.mcat-ph { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 8px; vertical-align: middle; border-radius: 50%; overflow: hidden; background: var(--bg); color: var(--text-2); }
+.mcat-ph img { width: 100%; height: 100%; object-fit: cover; }
+.mcat-ph .ico { width: 13px; height: 13px; }
+#menuList .mcat { display: flex; align-items: center; }
+#menuList .cpills { margin: 4px -16px 6px; }
+.hero-free .hx-title { max-width: 60cqw; font-size: 9.4cqw; }
+.menu-note { margin: 0 0 10px; font-size: 13px; color: var(--text-2); }
+.wz .step-h { margin-bottom: 12px; }

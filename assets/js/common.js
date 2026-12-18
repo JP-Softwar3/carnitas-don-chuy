@@ -530,10 +530,50 @@
   const waBtn = (href, label = 'Enviar WhatsApp', attrs = '', cls = 'btn-primary') =>
     `<a class="btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener" ${attrs}>${WA} ${esc(label)}</a>`;
 
-  window.UI = {
-    WA, waBtn,
+  // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
+  const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .nav-item, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
+  let pressedEl = null;
+  document.addEventListener('pointerdown', (e) => {
+    if (reduceMotion || e.button > 0) return;
+    const el = e.target.closest(PRESS_SEL);
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+    pressedEl = el;
+    el._press?.cancel();
+    const s = el.offsetWidth > 220 ? 0.97 : el.offsetWidth > 90 ? 0.95 : 0.9;
+    el._press = el.animate([{ scale: '1' }, { scale: String(s) }], { duration: 120, easing: 'cubic-bezier(.2, 0, .2, 1)', fill: 'forwards' });
+    el._pressS = s;
+  }, { passive: true });
+  const unpress = () => {
+    const el = pressedEl;
+    if (!el) return;
+    pressedEl = null;
+    const s = el._pressS || 0.95;
+    el._press?.cancel();
+    el._press = el.animate([{ scale: String(s) }, { scale: String(1 + (1 - s) * 0.35), offset: 0.5 }, { scale: '1' }], { duration: 380, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+  };
+  addEventListener('pointerup', unpress, { passive: true });
+  addEventListener('pointercancel', unpress, { passive: true });
+  document.addEventListener('touchstart', () => {}, { passive: true }); // activa :active en iPhone
+  // ---------- Portada libre: título, aviso de abierto y logo donde el dueño los acomode ----------
+  // Posiciones en % del cuadro (esquina superior izquierda de cada cosa); todo se escala con el ancho
+  const HERO_DEF = { title: { x: 6, y: 51 }, state: { x: 6, y: 84 }, logo: { x: 66, y: 62, size: 29, show: true } };
+  function heroLayout(s) {
+    let L = null;
+    try { L = JSON.parse(s.hero_layout || 'null'); } catch { L = null; }
+    const d = JSON.parse(JSON.stringify(HERO_DEF));
+    if (!L || typeof L !== 'object') { d.logo.show = !s.hero_image; return d; }
+    return { title: { ...d.title, ...L.title }, state: { ...d.state, ...L.state }, logo: { ...d.logo, ...L.logo } };
+  }
+  function heroHTML(L, { tag, state, off, logo }) {
+    const at = (o) => `left:${o.x}%;top:${o.y}%`;
+    return `<h1 class="hx hx-title" data-hx="title" style="${at(L.title)}">${tag}</h1>`
+      + `<span class="hx state ${off ? 'off' : ''}" data-hx="state" style="${at(L.state)}"><i></i>${esc(state)}</span>`
+      + `<img class="hx hero-logo" data-hx="logo" src="${logo}" alt="" style="${at(L.logo)};width:${L.logo.size}cqw" ${L.logo.show ? '' : 'hidden'}>`;
+  }
+
+  window.UI = {    WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

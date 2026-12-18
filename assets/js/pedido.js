@@ -156,10 +156,8 @@
     const tip = !UI.app.standalone() && !readJSON(STORE_TIP, false);
     el.innerHTML = `
       <header class="ctop"><div class="brand">${LOGO('brand-logo')}<span class="brand-name">${esc(S.shop_name)}</span></div></header>
-      <div class="hero ${img ? 'has-img' : ''}" ${img ? `style="--img:url('${esc(img)}');--dim:${(+S.hero_dim || 0) / 100}"` : ''}>
-        <div class="hero-t"><h1>${tag}</h1>
-          <span class="state ${st.open ? '' : 'off'}"><i></i>${esc(st.text)}</span></div>
-        ${img ? '' : LOGO('hero-logo')}
+      <div class="hero hero-free ${img ? 'has-img' : ''}" ${img ? `style="--img:url('${esc(img)}');--dim:${(+S.hero_dim || 0) / 100}"` : ''}>
+        ${UI.heroHTML(UI.heroLayout(S), { tag, state: st.text, off: !st.open, logo: `${UI.BASE}/assets/img/logo.webp` })}
       </div>
       <div id="tracking"></div>
       <div class="cpad stack">
@@ -222,10 +220,7 @@
   // ---------- Ver menú (pantalla aparte) ----------
   // El cliente elige cómo verlo: en casillas (fotos grandes) o en lista; se recuerda
   const STORE_VIEW = 'donchuy.vista';
-  let view = readJSON(STORE_VIEW, 'list') === 'grid' ? 'grid' : 'list';
-  const viewToggle = () => `<div class="seg view-seg" role="group" aria-label="Ver como">
-      <button type="button" data-view="list" class="${view === 'list' ? 'on' : ''}" aria-pressed="${view === 'list'}">${icon('list', 15)} Lista</button>
-      <button type="button" data-view="grid" class="${view === 'grid' ? 'on' : ''}" aria-pressed="${view === 'grid'}">${icon('layout-list', 15)} Casillas</button></div>`;
+  const view = 'grid'; // siempre en casillas: abarca todo el ancho
   /** Un producto del menú: en casillas o en renglón; con − n + cuando se está ordenando. */
   function item(p, ordering) {
     const q = ordering ? od.cart[p.id] || 0 : 0;
@@ -239,27 +234,43 @@
     const Tag = ordering ? 'div' : 'button';
     return `<${Tag} class="mi ${q ? 'on' : ''}" ${ordering ? `data-q="${p.id}"` : `type="button" data-add="${p.id}"`}>${ph(p)}${info}${ctrl}</${Tag}>`;
   }
-  const menuList = (ordering) => groups().map((g) => `${g.c ? `<div class="mcat">${esc(g.c)}</div>` : ''}
-    <div class="mgrid ${view}">${g.items.map((p) => item(p, ordering)).join('')}</div>`).join('');
+  // Todo junto, sin títulos de categoría; arriba unas píldoras con foto redonda para filtrar
+  let cat = '';
+  const secPhotos = () => { try { return JSON.parse(S.section_photos || '{}') || {}; } catch { return {}; } };
+  const cats = () => groups().map((g) => g.c).filter(Boolean);
+  function pills() {
+    const c = cats();
+    if (c.length < 2) return '';
+    if (cat && !c.includes(cat)) cat = '';
+    const sp = secPhotos();
+    const one = (name, label, img) => `<button type="button" class="cpill ${cat === name ? 'on' : ''}" data-cat="${esc(name)}" aria-pressed="${cat === name}">
+        <span class="cpill-ph">${img}</span><span>${esc(label)}</span></button>`;
+    return `<div class="cpills" role="group" aria-label="Categorías">${one('', 'Todo', LOGO('cpill-logo'))}${c.map((n) => one(n, n, sp[n] ? `<img src="${esc(sp[n])}" alt="" loading="lazy">` : icon('utensils', 15))).join('')}</div>`;
+  }
+  const menuList = (ordering) => `<div class="mgrid ${view}">${P.filter((p) => !cat || p.category === cat).map((p) => item(p, ordering)).join('')}</div>`;
+  function setCat(btn) {
+    const name = btn.dataset.cat;
+    if (name === cat) return;
+    const group = btn.closest('.cpills'), from = $('.cpill.on', group);
+    cat = name;
+    $$('.cpill', group).forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    UI.slidePill(group, from, btn);
+    const r = btn.getBoundingClientRect(), g = group.getBoundingClientRect();
+    group.scrollBy({ left: r.left + r.width / 2 - (g.left + g.width / 2), behavior: UI.reduceMotion ? 'auto' : 'smooth' });
+    const box = cur === 'order' ? $('[data-qbox]') : $('[data-menu]');
+    if (!box) return;
+    box.innerHTML = menuList(cur === 'order');
+    if (!UI.reduceMotion) box.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
   function renderMenu(el) {
     el.innerHTML = `${topbar('Menú', S.shop_name, 'chevron-left')}
       <div class="cpad menu-page">
-        <div class="menu-tools"><small>${canOrder() ? 'Toca un producto para ordenarlo' : esc(shopState().text)}</small>${viewToggle()}</div>
+        ${canOrder() ? '' : `<p class="menu-note">${esc(shopState().text)}</p>`}
+        ${pills()}
         <div data-menu>${P.length ? menuList(false) : '<p class="empty">Pronto publicaremos nuestro menú.</p>'}</div>
       </div>
       ${canOrder() ? `<div class="cbar"><button class="btn btn-primary btn-xl btn-block" type="button" data-go="order">${icon('bag')} Ordenar</button></div>` : ''}`;
   }
-  function setView(v) {
-    if (v === view) return;
-    view = v;
-    saveJSON(STORE_VIEW, v);
-    $$('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === v); b.setAttribute('aria-pressed', String(b.dataset.view === v)); });
-    const box = cur === 'order' ? $('[data-qbox]') : $('[data-menu]');
-    if (!box) return;
-    box.innerHTML = menuList(cur === 'order');
-    if (!UI.reduceMotion) box.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
-  }
-
   // ---------- Pedido en pasos ----------
   function newOrder(addId) {
     od = { step: 0, cart: {}, kind: null, address: me.address || '', colonia: me.colonia || '', ref: me.ref || '', location: '', name: me.name || '', phone: me.phone || '', notes: '' };
@@ -344,7 +355,8 @@
 
   // 1. Qué quieres (en casillas o en lista)
   function stepMenu() {
-    return `<div class="step-h"><h2>¿Qué se te antoja?</h2>${viewToggle()}</div>
+    return `<div class="step-h"><h2>¿Qué se te antoja?</h2></div>
+      ${pills()}
       <div data-qbox>${menuList(true)}</div>`;
   }
   const cartSum = () => (count() ? `${count()} ${count() === 1 ? 'producto' : 'productos'} · <b>${money(subtotal())}</b>` : 'Toca + para agregar.');
@@ -597,8 +609,8 @@
       if (g.dataset.go === 'order') { if (!canOrder()) return toast(shopState().text, 'info'); newOrder(); }
       return go(g.dataset.go, { replace: cur === 'done' });
     }
-    const vw = t.closest('[data-view]');
-    if (vw) return setView(vw.dataset.view);
+    const cp = t.closest('[data-cat]');
+    if (cp) return setCat(cp);
     const add = t.closest('[data-add]');
     if (add && (cur === 'home' || cur === 'menu')) {
       if (!canOrder()) return toast(S.accepting !== '1' ? 'Por ahora no recibimos pedidos en línea.' : shopState().text, 'info');

@@ -205,24 +205,30 @@
   // Exactamente como lo ve el cliente (casillas o lista, por secciones).
   // Mantén presionado un producto para arrastrarlo; tócalo para editarlo.
   const VIEW_KEY = 'donchuy.vista';
-  let view = (() => { try { return JSON.parse(localStorage.getItem(VIEW_KEY)) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } })();
+  const view = 'grid';
+  // Píldoras con foto redonda (igual que el cliente): filtran qué sección se ve
+  let pcat = '';
+  const secPhotos = () => { try { return JSON.parse(state.settings.section_photos || '{}') || {}; } catch { return {}; } };
+  const secPh = (name, sp = secPhotos()) => (sp[name] ? `<img src="${esc(sp[name])}" alt="" loading="lazy">` : icon('utensils', 15));
   function renderMenu() {
     const secs = sectionList();
+    if (pcat && !secs.includes(pcat)) pcat = '';
+    const sp = secPhotos();
+    const pill = (name, label, img) => `<button type="button" class="cpill ${pcat === name ? 'on' : ''}" data-pcat="${esc(name)}"><span class="cpill-ph">${img}</span><span>${esc(label)}</span></button>`;
+    const pills = secs.length > 1 ? `<div class="cpills" role="group" aria-label="Secciones">${pill('', 'Todo', `<img class="cpill-logo" src="${UI.BASE}/assets/img/logo.webp" alt="">`)}${secs.map((s) => pill(s, s, secPh(s, sp))).join('')}</div>` : '';
     const loose = state.products.filter((p) => !p.category);
     const card = (p) => `<div class="mi pcard ${p.available ? '' : 'off'}" data-pid="${p.id}" data-edit="${p.id}" role="button" tabindex="0">${ph(p)}
         <span class="t"><b>${esc(p.name)}</b>${p.description ? `<small class="d">${esc(p.description)}</small>` : ''}<span class="pr">${money(p.price)}${p.unit ? ` <small>/ ${esc(p.unit)}</small>` : ''}</span></span>
         ${p.available ? '' : '<span class="tag sold">Agotado</span>'}</div>`;
-    const block = (name, list, fixed) => `<section class="msec2" data-sec="${esc(name)}">
-        <div class="mcat-row"><div class="mcat">${fixed ? 'Sin sección' : esc(name)}</div>
+    const block = (name, list, fixed) => `<section class="msec2" data-sec="${esc(name)}" ${pcat && pcat !== name ? 'hidden' : ''}>
+        <div class="mcat-row"><div class="mcat">${fixed ? 'Sin sección' : `<span class="mcat-ph">${secPh(name, sp)}</span>${esc(name)}`}</div>
           ${fixed ? '' : `<button class="icon-btn sm" type="button" data-secmenu="${esc(name)}" aria-label="Opciones de ${esc(name)}">${icon('more-h', 16)}</button>`}</div>
         <div class="mgrid ${view}" data-list="${esc(name)}">${list.map(card).join('')}</div>
         ${list.length ? '' : '<p class="msec-empty">Sin productos todavía</p>'}
         ${fixed ? '' : `<button class="msec-add" type="button" data-newp="${esc(name)}">${icon('plus', 15)} Agregar producto a ${esc(name)}</button>`}
       </section>`;
-    $('#menuList').innerHTML = `<div class="menu-tools"><small>Mantén presionado para mover</small>
-        <div class="seg view-seg" role="group" aria-label="Ver como">
-          <button type="button" data-pview="list" class="${view === 'list' ? 'on' : ''}">${icon('list', 15)} Lista</button>
-          <button type="button" data-pview="grid" class="${view === 'grid' ? 'on' : ''}">${icon('layout-list', 15)} Casillas</button></div></div>`
+    $('#menuList').innerHTML = `<p class="menu-note">Mantén presionado un producto para moverlo</p>`
+      + pills
       + ((loose.length ? block('', loose, true) : '') + secs.map((s) => block(s, state.products.filter((p) => p.category === s), false)).join('')
         || `<div class="empty-state">${icon('utensils', 28)}<b>Tu menú está vacío</b><small>Agrega una sección (por ejemplo "Carnitas") y luego sus productos con precio y foto.</small></div>`);
   }
@@ -355,7 +361,7 @@
       renderMenu();
       saveMenuOrder();
       toast(`Sección "${name}" agregada`);
-      $(`.msec[data-sec="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      $(`[data-sec="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
     const np = e.target.closest('[data-newp]');
@@ -371,6 +377,7 @@
         state.products.forEach((p) => { if (p.category === name) p.category = nn; });
         renderMenu();
         saveMenuOrder();
+        if (secPhotos()[name]) api('/api/admin/section-photo', { body: { rename: { from: name, to: nn } } }).then((r) => { state.settings = r.settings; renderMenu(); }).catch(() => {});
       };
       const remove = async () => {
         const n = state.products.filter((p) => p.category === name).length;
@@ -379,12 +386,42 @@
         state.products.forEach((p) => { if (p.category === name) p.category = ''; });
         renderMenu();
         saveMenuOrder();
+        if (secPhotos()[name]) api('/api/admin/section-photo', { body: { name, remove: true } }).then((r) => { state.settings = r.settings; renderMenu(); }).catch(() => {});
       };
-      UI.popList(sm, [{ label: 'Cambiar nombre', value: 'r', icon: 'pencil' }, { label: 'Eliminar sección', value: 'd', icon: 'trash', danger: true }], null, (it) => (it.value === 'r' ? rename() : remove()), { menu: true });
+      const hasPh = !!secPhotos()[name];
+      const photo = () => {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = 'image/*'; inp.className = 'file-hide';
+        document.body.appendChild(inp);
+        inp.addEventListener('change', async () => {
+          const file = inp.files[0];
+          inp.remove();
+          if (!file || !file.type.startsWith('image/')) return;
+          const url = await cropImage(file, { size: 320 });
+          if (!url) return;
+          try { const r = await api('/api/admin/section-photo', { body: { name, photo: url } }); state.settings = r.settings; renderMenu(); toast(`Foto de "${name}" guardada`); } catch (err) { toast(err.message, 'error', 5000); }
+        });
+        inp.click();
+      };
+      const unphoto = async () => {
+        try { const r = await api('/api/admin/section-photo', { body: { name, remove: true } }); state.settings = r.settings; renderMenu(); toast('Foto quitada'); } catch (err) { toast(err.message, 'error', 5000); }
+      };
+      const opts = [{ label: hasPh ? 'Cambiar foto' : 'Poner foto', value: 'f', icon: 'camera' }];
+      if (hasPh) opts.push({ label: 'Quitar foto', value: 'q', icon: 'x' });
+      opts.push({ label: 'Cambiar nombre', value: 'r', icon: 'pencil' }, { label: 'Eliminar sección', value: 'd', icon: 'trash', danger: true });
+      UI.popList(sm, opts, null, (it) => ({ f: photo, q: unphoto, r: rename, d: remove })[it.value](), { menu: true });
       return;
     }
-    const pv = e.target.closest('[data-pview]');
-    if (pv) { view = pv.dataset.pview; try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* sin almacenamiento */ } renderMenu(); return; }
+    const pc = e.target.closest('[data-pcat]');
+    if (pc) {
+      if (pc.dataset.pcat === pcat) return;
+      const group = pc.closest('.cpills'), from = $('.cpill.on', group);
+      pcat = pc.dataset.pcat;
+      UI.slidePill(group, from, pc);
+      $$('#menuList [data-sec]').forEach((s) => { s.hidden = !!pcat && s.dataset.sec !== pcat; });
+      if (!reduceMotion) $$('#menuList [data-sec]:not([hidden])').forEach((s) => s.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' }));
+      return;
+    }
     const ed = e.target.closest('[data-edit]');
     if (ed && !justDragged) return openProduct(state.products.find((p) => p.id === +ed.dataset.edit));
   });
@@ -716,12 +753,14 @@
       </div>
       <div class="card panel form">
         <div class="section-t">Página principal</div>
-        <p class="field-note">Así se ve la portada para tus clientes.</p>
-        <div class="hero hero-sim" data-heroprev role="button" tabindex="0" aria-label="Portada">
-          <div class="hero-t"><h1 data-herotxt></h1><span class="state"><i></i>Abierto · cierra 7:00 pm</span></div>
-          <img class="hero-logo" src="assets/img/logo.webp" alt="" data-herologo>
+        <p class="field-note">Así se ve la portada para tus clientes. Mantén presionado el logo o las letras para moverlos.</p>
+        <div class="hero hero-sim hero-free" data-heroprev role="button" tabindex="0" aria-label="Portada">
+          <div data-herobox></div>
           <span class="ph-edit" data-heroframe>${icon('crop', 14)} Editar</span>
         </div>
+        <label class="switch"><input type="checkbox" data-logoshow><i></i>Mostrar el logo</label>
+        <label class="field" data-logosizerow><span>Tamaño del logo <small data-logosizeval></small></span><input type="range" min="14" max="60" step="1" class="range" data-logosize></label>
+        <button type="button" class="btn btn-sm" data-heroreset>${icon('rotate-ccw', 14)} Acomodar como al inicio</button>
         <div class="chips">
           <label class="btn btn-sm btn-primary" for="heroInput">${icon('image', 14)} <span data-herolbl>Agregar imagen</span></label>
           <button type="button" class="btn btn-sm" data-herorm>${icon('trash', 14)} Quitar imagen</button>
@@ -848,20 +887,102 @@
     });
   }
   function bindHero(f) {
-    const prev = $('[data-heroprev]', f), rm = $('[data-herorm]', f), fr = $('[data-heroframe]', f), dim = f.hero_dim;
+    const prev = $('[data-heroprev]', f), box = $('[data-herobox]', f), rm = $('[data-herorm]', f), fr = $('[data-heroframe]', f), dim = f.hero_dim;
+    const show = $('[data-logoshow]', f), size = $('[data-logosize]', f);
+    let lay = UI.heroLayout(state.settings);
     const paint = () => {
       const img = state.settings.hero_image;
       prev.classList.toggle('has-img', !!img);
       prev.style.setProperty('--img', img ? `url("${img}")` : 'none');
       prev.style.setProperty('--dim', String((+dim.value || 0) / 100));
-      $('[data-herologo]', prev).hidden = !!img;
-      $('[data-herotxt]', prev).innerHTML = esc(f.tagline.value.trim() || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+      const tag = esc(f.tagline.value.trim() || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+      box.innerHTML = UI.heroHTML(lay, { tag, state: 'Abierto · cierra 7:00 pm', off: false, logo: `${UI.BASE}/assets/img/logo.webp` });
+      show.checked = !!lay.logo.show;
+      size.value = lay.logo.size;
+      $('[data-logosizeval]', f).textContent = `${lay.logo.size}%`;
+      $('[data-logosizerow]', f).hidden = !lay.logo.show;
       $('[data-dimval]', f).textContent = `${dim.value}%`;
       $('[data-dimrow]', f).hidden = !img;
       rm.hidden = !img;
       fr.hidden = !img;
       $('[data-herolbl]', f).textContent = img ? 'Cambiar imagen' : 'Agregar imagen';
     };
+    // Guardar el acomodo (un momento después del último cambio)
+    let saveT = 0;
+    const saveLayout = (body = { hero_layout: lay }) => {
+      clearTimeout(saveT);
+      saveT = setTimeout(async () => {
+        try { const r = await api('/api/admin/settings', { body }); state.settings = r.settings; toast('Portada acomodada'); } catch (err) { toast(err.message, 'error', 5000); }
+      }, 500);
+    };
+    show.addEventListener('change', () => { lay.logo.show = show.checked; paint(); saveLayout(); });
+    size.addEventListener('input', () => {
+      lay.logo.size = +size.value;
+      const lg = $('[data-hx="logo"]', box);
+      lg.style.width = lay.logo.size + 'cqw';
+      // Que no se salga del cuadro al crecer
+      const w = lg.offsetWidth / prev.clientWidth * 100;
+      lay.logo.x = Math.min(lay.logo.x, Math.max(0, 100 - w)); lay.logo.y = Math.min(lay.logo.y, Math.max(0, 100 - w));
+      lg.style.left = lay.logo.x + '%'; lg.style.top = lay.logo.y + '%';
+      $('[data-logosizeval]', f).textContent = `${lay.logo.size}%`;
+    });
+    size.addEventListener('change', () => saveLayout());
+    $('[data-heroreset]', f).addEventListener('click', () => {
+      lay = JSON.parse(JSON.stringify(UI.HERO_DEF));
+      lay.logo.show = !state.settings.hero_image;
+      if (!reduceMotion) $$('.hx', box).forEach((x) => x.animate([{ opacity: 1 }, { opacity: .3 }, { opacity: 1 }], { duration: 300 }));
+      paint();
+      saveLayout({ hero_layout: null });
+    });
+
+    // Mantener presionado (~0.35 s) el logo o las letras y moverlos con el dedo
+    let press = null, drag = null, moved = false;
+    document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+    prev.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('[data-hx]');
+      if (!el || e.button > 0) return;
+      const sx = e.clientX, sy = e.clientY;
+      press = { el, sx, sy, timer: setTimeout(() => {
+        if (!press) return;
+        const r = prev.getBoundingClientRect(), b = el.getBoundingClientRect();
+        drag = { el, key: el.dataset.hx, r, w: b.width, h: b.height, dx: (press.lx ?? sx) - b.left, dy: (press.ly ?? sy) - b.top };
+        el.classList.add('hx-drag');
+        prev.classList.add('arranging');
+        navigator.vibrate?.(20);
+        if (!reduceMotion) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }], { duration: 160, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'forwards' });
+        press = null;
+      }, 350) };
+    });
+    addEventListener('pointermove', (e) => {
+      if (drag) {
+        e.preventDefault();
+        const { r, w, h } = drag;
+        const x = Math.max(0, Math.min(r.width - w, e.clientX - r.left - drag.dx));
+        const y = Math.max(0, Math.min(r.height - h, e.clientY - r.top - drag.dy));
+        const o = lay[drag.key];
+        o.x = Math.round(x / r.width * 1000) / 10; o.y = Math.round(y / r.height * 1000) / 10;
+        drag.el.style.left = o.x + '%'; drag.el.style.top = o.y + '%';
+        return;
+      }
+      if (press) { press.lx = e.clientX; press.ly = e.clientY; if (Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 8) { clearTimeout(press.timer); press = null; } }
+    }, { passive: false });
+    const release = () => {
+      if (press) { clearTimeout(press.timer); press = null; }
+      if (!drag) return;
+      const el = drag.el;
+      el.getAnimations().forEach((a) => a.cancel());
+      if (!reduceMotion) el.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      el.classList.remove('hx-drag');
+      prev.classList.remove('arranging');
+      drag = null;
+      moved = true;
+      setTimeout(() => { moved = false; }, 300);
+      saveLayout();
+    };
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+    prev.addEventListener('contextmenu', (e) => e.preventDefault());
+
     const send = async (body, ok) => {
       try { const r = await api('/api/admin/hero', { body }); state.settings = r.settings; paint(); toast(ok); } catch (err) { toast(err.message, 'error', 5000); }
     };
@@ -870,21 +991,22 @@
       if (url) send({ photo: url, original: original || '' }, 'Portada guardada');
     };
     f.tagline.addEventListener('input', paint);
-    dim.addEventListener('input', paint);
+    dim.addEventListener('input', () => { prev.style.setProperty('--dim', String((+dim.value || 0) / 100)); $('[data-dimval]', f).textContent = `${dim.value}%`; });
     $('#heroInput', f).addEventListener('change', async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file || !file.type.startsWith('image/')) return;
       frame(file, await shrink(file));
     });
-    // Tocar la portada (o "Encuadrar") la vuelve a abrir con la foto completa
+    // Tocar la portada (sin mantener presionado) la vuelve a abrir con la foto completa
     const reframe = () => {
+      if (moved) return;
       const src = state.settings.hero_original || state.settings.hero_image;
       if (src) frame(src); else $('#heroInput', f).click();
     };
     prev.addEventListener('click', reframe);
     rm.addEventListener('click', async () => {
-      if (!(await confirmDialog('La foto se borra y la portada queda con el logo.', { title: '¿Quitar la imagen?', ok: 'Quitar', danger: true }))) return;
+      if (!(await confirmDialog('La foto se borra de la portada.', { title: '¿Quitar la imagen?', ok: 'Quitar', danger: true }))) return;
       send({ remove: true }, 'Imagen quitada');
     });
     paint();

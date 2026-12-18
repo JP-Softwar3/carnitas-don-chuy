@@ -225,7 +225,7 @@ const DEFAULTS = {
   maps_url: 'https://maps.app.goo.gl/sVyjJU7hbEEbaHaX6', maps_coords: '31.262444, -110.9465035',
   open: '07:00', close: '19:00', days: '0,1,2,3,4,5,6', accepting: '1', delivery: '1',
   delivery_fee: '', min_delivery: '0', eta_pickup: '15 a 20 min', eta_delivery: '30 a 45 min', hero_image: '',
-  hero_original: '', hero_dim: '45', hours: '', sections: '',
+  hero_original: '', hero_dim: '45', hours: '', sections: '', hero_layout: '', section_photos: '',
 };
 // Lo que nunca sale hacia el cliente
 const PRIVATE = new Set(['whatsapp_cc']);
@@ -476,6 +476,11 @@ async function adminRoute(method, path, body, q, me) {
       if (!Object.values(h).some((x) => x.on)) throw err('Elige al menos un día que abra.', 422);
       v.hours = JSON.stringify(h);
     }
+    // Portada: dónde va el título, el aviso de abierto y el logo (en % del cuadro), y si se ve el logo
+    if (body.hero_layout && typeof body.hero_layout === 'object') {
+      const L = body.hero_layout, pos = (o) => ({ x: Math.max(0, Math.min(100, Math.round((+o?.x || 0) * 10) / 10)), y: Math.max(0, Math.min(100, Math.round((+o?.y || 0) * 10) / 10)) });
+      v.hero_layout = JSON.stringify({ title: pos(L.title), state: pos(L.state), logo: { ...pos(L.logo), show: !!L.logo?.show, size: Math.max(14, Math.min(60, Math.round(+L.logo?.size || 30))) } });
+    } else if (body.hero_layout === null) v.hero_layout = '';
     if (body.hero_dim !== undefined) v.hero_dim = String(Math.max(0, Math.min(85, Math.round(+body.hero_dim) || 0)));
     ['accepting', 'delivery'].forEach((k) => { if (body[k] !== undefined) v[k] = body[k] ? '1' : '0'; });
     if (body.delivery_fee !== undefined) v.delivery_fee = String(body.delivery_fee).trim() === '' ? '' : String(Math.max(0, money(body.delivery_fee)));
@@ -496,6 +501,24 @@ async function adminRoute(method, path, body, q, me) {
     if (s.hero_image) await removePhoto(s.hero_image);
     await sql`insert into settings (k, v) values ('hero_image', ${url}) on conflict (k) do update set v = excluded.v`;
     await sql`insert into settings (k, v) values ('hero_original', ${orig}) on conflict (k) do update set v = excluded.v`;
+    return { ok: true, settings: await settings() };
+  }
+  if (method === 'POST' && path === 'admin/section-photo') {
+    // Foto redonda de cada sección del menú (se guarda por nombre de sección)
+    const s = await settings();
+    let map = {};
+    try { map = JSON.parse(s.section_photos || '{}') || {}; } catch { map = {}; }
+    const name = String(body.name || '').trim().slice(0, 30);
+    if (body.rename) {
+      const from = String(body.rename.from || '').trim().slice(0, 30), to = String(body.rename.to || '').trim().slice(0, 30);
+      if (from && to && map[from]) { map[to] = map[from]; delete map[from]; }
+    } else {
+      if (!name) throw err('Falta la sección.', 422);
+      if (body.photo) { const url = await savePhoto(body.photo, 'seccion'); if (map[name]) await removePhoto(map[name]); map[name] = url; }
+      else if (body.remove) { if (map[name]) await removePhoto(map[name]); delete map[name]; }
+      else throw err('No se recibió ninguna imagen.', 422);
+    }
+    await sql`insert into settings (k, v) values ('section_photos', ${JSON.stringify(map)}) on conflict (k) do update set v = excluded.v`;
     return { ok: true, settings: await settings() };
   }
   if (method === 'POST' && path === 'admin/maps') {
