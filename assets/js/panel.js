@@ -110,10 +110,11 @@
   $('#ordersFilter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-of]');
     if (!b || b.dataset.of === ofilter) return;
-    const bar = $('#ordersFilter');
+    const bar = $('#ordersFilter'), from = $('[data-of].on', bar);
     ofilter = b.dataset.of;
-    // Los botones se quedan quietos: sólo cambia cuál está marcado (sin píldora que se deslice)
-    $$('[data-of]', bar).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    $$('[data-of]', bar).forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    // La píldora negra se desliza al nuevo filtro; las tarjetas se acomodan a la vez
+    UI.slidePill(bar, from, b);
     applyFilter();
   });
   // Todas las tarjetas viven en la página; el filtro sólo las muestra u oculta (sin volver a dibujar).
@@ -324,7 +325,7 @@
         state.handled.delete(o.id);
         m.close();
         const switchTo = ofilter !== 'nuevo';
-        if (switchTo) { ofilter = 'nuevo'; $$('#ordersFilter [data-of]').forEach((x) => x.classList.toggle('on', x.dataset.of === 'nuevo')); }
+        if (switchTo) { const bar = $('#ordersFilter'); const from = $('[data-of].on', bar); ofilter = 'nuevo'; UI.slidePill(bar, from, $('[data-of="nuevo"]', bar)); }
         renderOrders();
         $(`#ordersList [data-oid="${o.id}"]`)?.classList.add('is-new');
         toast(`Pedido de ${o.name} creado`);
