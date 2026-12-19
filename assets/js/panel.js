@@ -862,8 +862,9 @@
           <div data-herobox></div>
           <span class="ph-edit" data-heroframe>${icon('crop', 14)} Editar</span>
         </div>
-        <div class="field"><span>Color del texto</span>
-          <div class="tcolors" role="group" aria-label="Color del texto">
+        <div class="field tcolor-field"><span>Color del texto</span>
+          <button type="button" class="tcolor-cur" data-tcolortoggle aria-expanded="false"><i data-tcolorcur></i><span>Cambiar color</span>${icon('chevron-down', 16)}</button>
+          <div class="tcolors" role="group" aria-label="Color del texto" hidden>
             ${['#ffffff', '#18181b', '#fde68a', '#f97316', '#dc2626', '#16a34a'].map((c) => `<button type="button" class="tcolor" data-tcolor="${c}" style="--c:${c}" aria-label="Color ${c}"></button>`).join('')}
             <label class="tcolor tcolor-any" aria-label="Otro color">${icon('plus', 14)}<input type="color" data-tcolorany></label>
           </div></div>
@@ -1011,6 +1012,7 @@
       $$('[data-tcolor]', f).forEach((b) => b.classList.toggle('on', b.dataset.tcolor === tc));
       $('.tcolor-any', f).classList.toggle('on', !$$('[data-tcolor]', f).some((b) => b.dataset.tcolor === tc));
       $('[data-tcolorany]', f).value = tc;
+      $('[data-tcolorcur]', f).style.setProperty('--c', tc);
       $('.hero-sim ~ .chips', f)?.classList.toggle('three', !!img);
       show.checked = !!lay.logo.show;
       size.value = lay.logo.size;
@@ -1032,7 +1034,28 @@
     };
     show.addEventListener('change', () => { lay.logo.show = show.checked; paint(); saveLayout(); });
     // Color del texto: se ve al momento y se guarda
-    const setColor = (c) => { lay.title.color = c; const h = $('[data-hx="title"]', box); if (h) h.style.color = c; paint(); saveLayout(); };
+    // Los colores se abren con animación y se cierran al elegir
+    const pal = $('.tcolors', f), tog = $('[data-tcolortoggle]', f);
+    let palAnim = null;
+    const openPal = (open) => {
+      if (open === !pal.hidden) return;
+      tog.setAttribute('aria-expanded', String(open));
+      tog.classList.toggle('open', open);
+      palAnim?.cancel();
+      if (reduceMotion) { pal.hidden = !open; return; }
+      if (open) {
+        pal.hidden = false;
+        const h = pal.scrollHeight;
+        palAnim = pal.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+        [...pal.children].forEach((sw, i) => sw.animate([{ scale: '.4', opacity: 0 }, { scale: '1.08', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 320, delay: 30 * i, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
+      } else {
+        const h = pal.offsetHeight;
+        palAnim = pal.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' });
+        palAnim.onfinish = () => { pal.hidden = true; };
+      }
+    };
+    tog.addEventListener('click', () => openPal(pal.hidden));
+    const setColor = (c) => { lay.title.color = c; const h = $('[data-hx="title"]', box); if (h) h.style.color = c; paint(); saveLayout(); setTimeout(() => openPal(false), 180); };
     $$('[data-tcolor]', f).forEach((b) => b.addEventListener('click', () => setColor(b.dataset.tcolor)));
     $('[data-tcolorany]', f).addEventListener('input', (e) => { lay.title.color = e.target.value; const h = $('[data-hx="title"]', box); if (h) h.style.color = e.target.value; });
     $('[data-tcolorany]', f).addEventListener('change', (e) => setColor(e.target.value));
