@@ -135,8 +135,9 @@
       document.body.appendChild(box);
     }
     // El mismo aviso no se amontona: el nuevo reemplaza al anterior; y nunca hay más de 3 a la vez
-    [...box.children].forEach((x) => { if (x.dataset.msg === msg) x.remove(); });
-    while (box.children.length >= 3) box.firstElementChild.remove();
+    [...box.children].forEach((x) => { if (x.dataset.msg === msg && !x._gone) x._dismiss?.(); });
+    const live = [...box.children].filter((x) => !x._gone);
+    if (live.length >= 3) live[0]._dismiss?.();
     const ic = { ok: 'check', error: 'x', accent: 'calendar-plus', info: 'info' }[type] || 'info';
     const el = document.createElement('div');
     el.className = 'toast ' + type;
@@ -144,7 +145,14 @@
     el.setAttribute('role', type === 'error' ? 'alert' : 'status');
     el.innerHTML = `${icon(ic, 16)}<span class="msg">${esc(msg)}</span>`;
     if (!action) el.style.paddingRight = '16px';
-    const dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 220); };
+    const dismiss = () => {
+      if (el._gone) return;
+      el._gone = true;
+      if (reduceMotion) { el.remove(); return; }
+      const { open, shut } = boxKeys(el);
+      el.animate([{ ...open, opacity: 1, transform: 'none' }, { ...open, opacity: 0, transform: 'translateY(10px) scale(.96)', offset: 0.5 }, { ...shut, opacity: 0, transform: 'translateY(10px) scale(.96)', minHeight: '0px' }], { duration: 380, easing: FX_IN, fill: 'forwards' }).onfinish = () => el.remove();
+    };
+    el._dismiss = dismiss;
     if (action) {
       const b = document.createElement('button');
       b.className = 'btn btn-primary btn-sm';
@@ -153,6 +161,7 @@
       el.appendChild(b);
     }
     box.appendChild(el);
+    if (!reduceMotion) { const { open, shut } = boxKeys(el); el.animate([{ ...shut, opacity: 0, transform: 'translateY(10px) scale(.96)', minHeight: '0px' }, { ...open, opacity: 0, transform: 'translateY(10px) scale(.96)', offset: 0.4 }, { ...open, opacity: 1, transform: 'none' }], { duration: 360, easing: FX_OUT }); }
     setTimeout(dismiss, ms);
   }
 
@@ -535,6 +544,74 @@
   const waBtn = (href, label = 'Enviar WhatsApp', attrs = '', cls = 'btn-primary') =>
     `<a class="btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener" ${attrs}>${WA} ${esc(label)}</a>`;
 
+  // ---------- Aparecer, desaparecer y cambiar contenido: siempre lo mismo y al revés ----------
+  // Aparecer: primero se abre el espacio y luego el contenido hace "pop".
+  // Desaparecer: el contenido se encoge y se desvanece, y luego el espacio se cierra (lo de abajo sube suave).
+  const FX_OUT = 'cubic-bezier(.2, .8, .2, 1)', FX_IN = 'cubic-bezier(.4, 0, .2, 1)';
+  const gapOf = (el) => {
+    const p = el.parentElement;
+    if (!p) return 0;
+    const cs = getComputedStyle(p);
+    const col = cs.display.includes('grid') || (cs.display.includes('flex') && cs.flexDirection.startsWith('column'));
+    return col ? parseFloat(cs.rowGap) || 0 : 0;
+  };
+  function boxKeys(el) {
+    const cs = getComputedStyle(el), h = el.offsetHeight, g = gapOf(el);
+    const open = { height: h + 'px', marginTop: cs.marginTop, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, overflow: 'hidden' };
+    const shut = { height: '0px', marginTop: (parseFloat(cs.marginTop) - g) + 'px', paddingTop: '0px', paddingBottom: '0px', overflow: 'hidden' };
+    return { open, shut };
+  }
+  function show(el) {
+    if (!el) return;
+    const was = el.hidden || el._hiding;
+    el._fx?.cancel();
+    el._hiding = false;
+    el.hidden = false;
+    if (!was || reduceMotion || !el.offsetParent) return;
+    const { open, shut } = boxKeys(el);
+    el._fx = el.animate([{ ...shut, opacity: 0, transform: 'scale(.96)' }, { ...open, opacity: 0, transform: 'scale(.96)', offset: 0.45 }, { ...open, opacity: 1, transform: 'none' }], { duration: 340, easing: FX_OUT });
+  }
+  function hide(el, done) {
+    if (!el || el.hidden || el._hiding) { done?.(); return; }
+    if (reduceMotion || !el.offsetParent) { el.hidden = true; done?.(); return; }
+    el._fx?.cancel();
+    el._hiding = true;
+    const { open, shut } = boxKeys(el);
+    el._fx = el.animate([{ ...open, opacity: 1, transform: 'none' }, { ...open, opacity: 0, transform: 'scale(.96)', offset: 0.45 }, { ...shut, opacity: 0, transform: 'scale(.96)' }], { duration: 320, easing: FX_IN, fill: 'forwards' });
+    el._fx.onfinish = () => { el.hidden = true; el._hiding = false; el._fx.cancel(); done?.(); };
+  }
+  const showIf = (el, on) => (on ? show(el) : hide(el));
+  /** Quitar algo de una lista: pop hacia afuera y lo de abajo se recorre hacia arriba. */
+  function leave(el, done, { dx = 0 } = {}) {
+    if (!el || reduceMotion || !el.offsetParent) { done?.(); return; }
+    el.style.pointerEvents = 'none';
+    const { open, shut } = boxKeys(el);
+    const out = `translateX(${dx}px) scale(.94)`;
+    el.animate([{ ...open, opacity: 1, transform: 'none' }, { ...open, opacity: 0, transform: out, offset: 0.45 }, { ...shut, opacity: 0, transform: out, borderTopWidth: '0px', borderBottomWidth: '0px' }], { duration: 440, easing: FX_IN, fill: 'forwards' })
+      .onfinish = () => done?.();
+  }
+  /** Entrada en cascada: cada cosa hace pop un poquito después de la anterior. */
+  function popIn(els, { step = 28, max = 14 } = {}) {
+    if (reduceMotion) return;
+    [...els].slice(0, max).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(10px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * step, easing: FX_OUT, fill: 'backwards' }));
+  }
+  /** Cambiar el contenido de una caja: lo de antes sale, la altura se ajusta suave y lo nuevo entra en cascada. */
+  function swap(box, render, sel = ':scope > *') {
+    if (!box || reduceMotion) { render(); return; }
+    const token = {};
+    box._swap = token;
+    box._hgt?.cancel();
+    const h0 = box.offsetHeight;
+    [...box.querySelectorAll(sel)].slice(0, 14).forEach((o) => o.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 120, easing: 'ease-in', fill: 'forwards' }));
+    setTimeout(() => {
+      if (box._swap !== token) return;
+      box.querySelectorAll(sel).forEach((o) => o.getAnimations().forEach((a) => a.cancel()));
+      render();
+      const h1 = box.offsetHeight;
+      if (Math.abs(h1 - h0) > 1) box._hgt = box.animate([{ height: h0 + 'px', overflow: 'hidden' }, { height: h1 + 'px', overflow: 'hidden' }], { duration: 320, easing: FX_OUT });
+      popIn(box.querySelectorAll(sel));
+    }, 120);
+  }
   // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
   const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .nav-item, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
   let pressedEl = null;
@@ -578,7 +655,7 @@
 
   window.UI = {    WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

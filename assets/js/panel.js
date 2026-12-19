@@ -113,9 +113,7 @@
     ofilter = b.dataset.of;
     $$('[data-of]', bar).forEach((x) => x.setAttribute('aria-selected', x === b));
     UI.slidePill(bar, from, b);
-    renderOrders();
-    const box = $('#ordersList');
-    if (!reduceMotion) box.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    UI.swap($('#ordersList'), renderOrders, '.ocard');
   });
   function renderOrders() {
     const box = $('#ordersList');
@@ -183,7 +181,7 @@
       state.cancelled = state.cancelled.filter((c) => c.id !== +dm.dataset.dismiss);
       try { sessionStorage.setItem('donchuy.cancelados', JSON.stringify(state.cancelled)); } catch { /* sin almacenamiento */ }
       const row = dm.closest('.ocard');
-      if (reduceMotion) renderOrders(); else row.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateX(30%)' }], { duration: 220, easing: 'ease-in' }).onfinish = renderOrders;
+      UI.leave(row, renderOrders);
       return;
     }
     const card = e.target.closest('[data-oid]');
@@ -210,17 +208,13 @@
       const undo = { label: 'Deshacer', run: async () => { await api(`/api/admin/orders/${o.id}/status`, { body: { status: prev } }).catch((er) => toast(er.message, 'error')); loadOrders(); } };
       if (done) {
         // Se va al archivo con una salida suave
-        const h = card?.offsetHeight || 0;
         const finish = () => { state.orders = state.orders.filter((x) => x.id !== o.id); if (st === 'cancelado') addCancelled(o, 'negocio'); renderOrders(); };
-        if (reduceMotion || !card) finish();
-        else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = finish;
+        if (!card) finish(); else UI.leave(card, finish);
         if (st === 'entregado') { toast('Entregado · se guardó en el Historial', 'ok', 6000, undo); fetchArchive(BOOT.today).catch(() => {}); } else toast('Pedido cancelado y borrado', 'ok', 5000);
       } else {
         Object.assign(o, r.order);
         // Sale de este grupo con la misma salida suave y pasa al de su nuevo estado
-        const h = card?.offsetHeight || 0;
-        if (reduceMotion || !card) renderOrders();
-        else card.animate([{ opacity: 1, transform: 'none', height: h + 'px' }, { opacity: 0, transform: 'translateX(40%)', height: h + 'px', offset: 0.55 }, { opacity: 0, transform: 'translateX(40%)', height: '0px', marginBottom: '-12px' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = renderOrders;
+        if (!card) renderOrders(); else UI.leave(card, renderOrders);
         // Avisar al cliente por WhatsApp del nuevo estado
         toast(`${first(o.name)} · ${STATUS[st]}`, 'ok', 7000, { label: 'Avisar por WhatsApp', run: () => window.open(waHref(o, st), '_blank') });
       }
@@ -443,6 +437,7 @@
       renderMenu();
       saveMenuOrder();
       toast(`Sección "${name}" agregada`);
+      UI.popIn([$(`[data-sec="${CSS.escape(name)}"]`)].filter(Boolean));
       $(`[data-sec="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
@@ -466,6 +461,8 @@
         if (n && !(await confirmDialog(`Sus ${n} ${n === 1 ? 'producto pasa' : 'productos pasan'} a "Sin sección".`, { title: `¿Eliminar "${name}"?`, ok: 'Eliminar', danger: true }))) return;
         state.settings.sections = JSON.stringify(sectionList().filter((s) => s !== name));
         state.products.forEach((p) => { if (p.category === name) p.category = ''; });
+        const secEl = $(`#menuList [data-sec="${CSS.escape(name)}"]`);
+        await new Promise((res) => UI.leave(secEl, res));
         renderMenu();
         saveMenuOrder();
         if (secPhotos()[name]) api('/api/admin/section-photo', { body: { name, remove: true } }).then((r) => { state.settings = r.settings; renderMenu(); }).catch(() => {});
@@ -503,8 +500,7 @@
       const group = pc.closest('.cpills'), from = $('.cpill.on', group);
       pcat = pc.dataset.pcat;
       UI.slidePill(group, from, pc);
-      $$('#menuList [data-sec]').forEach((s) => { s.hidden = !!pcat && s.dataset.sec !== pcat; });
-      if (!reduceMotion) $$('#menuList [data-sec]:not([hidden])').forEach((s) => s.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' }));
+      UI.swap($('#menuList'), () => $$('#menuList [data-sec]').forEach((s) => { s.hidden = !!pcat && s.dataset.sec !== pcat; }), '[data-sec]:not([hidden])');
       return;
     }
     const ed = e.target.closest('[data-edit]');
@@ -560,7 +556,7 @@
     const showPhoto = (url) => {
       $('[data-pphoto]').innerHTML = url ? `<img src="${url}" alt=""><span class="ph-edit">${icon('crop', 14)} Editar</span>` : `<span>${icon('image', 30)}<small>Sin foto</small></span>`;
       $('[data-plbl]').textContent = url ? 'Cambiar foto' : 'Agregar foto';
-      $('[data-prm]').hidden = !url;
+      UI.showIf($('[data-prm]'), !!url);
     };
     const frame = async (src) => {
       const url = await cropImage(src);
@@ -1001,6 +997,8 @@
     const prev = $('[data-heroprev]', f), box = $('[data-herobox]', f), rm = $('[data-herorm]', f), fr = $('[data-heroframe]', f), dim = f.hero_dim;
     const show = $('[data-logoshow]', f), size = $('[data-logosize]', f);
     let lay = UI.heroLayout(state.settings);
+    let firstPaint = true;
+    const vis = (el, on) => { if (!el) return; if (firstPaint) el.hidden = !on; else UI.showIf(el, on); };
     const paint = () => {
       const img = state.settings.hero_image;
       prev.classList.toggle('has-img', !!img);
@@ -1017,11 +1015,12 @@
       show.checked = !!lay.logo.show;
       size.value = lay.logo.size;
       $('[data-logosizeval]', f).textContent = `${lay.logo.size}%`;
-      $('[data-logosizerow]', f).hidden = !lay.logo.show;
+      vis($('[data-logosizerow]', f), !!lay.logo.show);
       $('[data-dimval]', f).textContent = `${dim.value}%`;
-      $('[data-dimrow]', f).hidden = !img;
-      rm.hidden = !img;
+      vis($('[data-dimrow]', f), !!img);
+      vis(rm, !!img);
       fr.hidden = !img;
+      firstPaint = false;
       $('[data-herolbl]', f).textContent = img ? 'Cambiar imagen' : 'Agregar imagen';
     };
     // Guardar el acomodo (un momento después del último cambio)
@@ -1032,7 +1031,18 @@
         try { const r = await api('/api/admin/settings', { body }); state.settings = r.settings; toast('Portada actualizada'); } catch (err) { toast(err.message, 'error', 5000); }
       }, 500);
     };
-    show.addEventListener('change', () => { lay.logo.show = show.checked; paint(); saveLayout(); });
+    show.addEventListener('change', () => {
+      lay.logo.show = show.checked;
+      const lg = $('[data-hx="logo"]', box);
+      const E = 'cubic-bezier(.2, .8, .2, 1)';
+      lg?.getAnimations().forEach((a) => a.cancel());
+      if (lg && !reduceMotion) {
+        if (show.checked) { lg.hidden = false; lg.animate([{ scale: '.4', opacity: 0 }, { scale: '1.08', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 360, easing: E }); }
+        else lg.animate([{ scale: '1', opacity: 1 }, { scale: '1.08', opacity: 1, offset: .3 }, { scale: '.4', opacity: 0 }], { duration: 280, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }).onfinish = () => { if (!lay.logo.show) lg.hidden = true; lg.getAnimations().forEach((a) => a.cancel()); };
+      } else if (lg) lg.hidden = !show.checked;
+      vis($('[data-logosizerow]', f), show.checked);
+      saveLayout();
+    });
     // Color del texto: se ve al momento y se guarda
     // Los colores se abren con animación y se cierran al elegir
     const pal = $('.tcolors', f), tog = $('[data-tcolortoggle]', f);
@@ -1080,8 +1090,9 @@
     $('[data-heroreset]', f).addEventListener('click', () => {
       lay = JSON.parse(JSON.stringify(UI.HERO_DEF));
       lay.logo.show = !state.settings.hero_image;
-      if (!reduceMotion) $$('.hx', box).forEach((x) => x.animate([{ opacity: 1 }, { opacity: .3 }, { opacity: 1 }], { duration: 300 }));
+      const was = new Map($$('.hx', box).map((x) => [x.dataset.hx, x.getBoundingClientRect()]));
       paint();
+      if (!reduceMotion) $$('.hx', box).forEach((x) => { const a = was.get(x.dataset.hx), b = x.getBoundingClientRect(); if (a && a.width) x.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)`, scale: String(a.width / (b.width || 1)) }, { transform: 'none', scale: '1' }], { duration: 480, easing: 'cubic-bezier(.2, .8, .2, 1)' }); });
       saveLayout({ hero_layout: null });
     });
 

@@ -259,8 +259,7 @@
     group.scrollBy({ left: r.left + r.width / 2 - (g.left + g.width / 2), behavior: UI.reduceMotion ? 'auto' : 'smooth' });
     const box = cur === 'order' ? $('[data-qbox]') : $('[data-menu]');
     if (!box) return;
-    box.innerHTML = menuList(cur === 'order');
-    if (!UI.reduceMotion) box.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+    UI.swap(box, () => { box.innerHTML = menuList(cur === 'order'); }, '.mi');
   }
   function renderMenu(el) {
     el.innerHTML = `${topbar('Menú', S.shop_name, 'chevron-left')}
@@ -270,6 +269,30 @@
         <div data-menu>${P.length ? menuList(false) : '<p class="empty">Pronto publicaremos nuestro menú.</p>'}</div>
       </div>
       ${canOrder() ? `<div class="cbar"><button class="btn btn-primary btn-xl btn-block" type="button" data-go="order">${icon('bag')} Ordenar</button></div>` : ''}`;
+  }
+  /** − n + del carrito: el "−" y el número aparecen con pop y desaparecen al revés; el + se recorre suave. */
+  function qtyFx(row, q) {
+    const dec = $('[data-dec]', row), qn = $('.qn', row), plus = $('[data-inc]', row);
+    const appear = q > 0 && qn.hidden, vanish = q === 0 && !qn.hidden;
+    row.classList.toggle('on', q > 0);
+    const rm = UI.reduceMotion, E = 'cubic-bezier(.2, .8, .2, 1)';
+    const slidePlus = (fn) => {
+      const a = plus.getBoundingClientRect();
+      fn();
+      const b = plus.getBoundingClientRect();
+      if (!rm && Math.abs(a.left - b.left) > .5) plus.animate([{ transform: `translateX(${a.left - b.left}px)` }, { transform: 'none' }], { duration: 300, easing: E });
+    };
+    if (appear) {
+      slidePlus(() => { dec.hidden = false; qn.hidden = false; qn.textContent = q; });
+      if (!rm) [dec, qn].forEach((x, i) => x.animate([{ scale: '.4', opacity: 0 }, { scale: '1.1', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 300, delay: i * 40, easing: E, fill: 'backwards' }));
+    } else if (vanish) {
+      if (rm) { dec.hidden = true; qn.hidden = true; return; }
+      const outs = [qn, dec].map((x, i) => x.animate([{ scale: '1', opacity: 1 }, { scale: '1.1', opacity: 1, offset: .3 }, { scale: '.4', opacity: 0 }], { duration: 220, delay: i * 40, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }));
+      outs[1].onfinish = () => { if (row.classList.contains('on')) return; outs.forEach((a) => a.cancel()); slidePlus(() => { dec.hidden = true; qn.hidden = true; }); };
+    } else {
+      qn.textContent = q;
+      if (!rm) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
+    }
   }
   // ---------- Pedido en pasos ----------
   function newOrder(addId) {
@@ -341,7 +364,7 @@
     $('.wz-btns').classList.toggle('one', n === 0);
     // El total, afuera del botón (con envío sumado si ya tiene precio)
     const f = fee(), tot = $('[data-tot]');
-    tot.hidden = !count();
+    UI.showIf(tot, count() > 0);
     $('[data-totl]').textContent = od.kind === 'domicilio' && n > 1 ? 'Total' : 'Tu pedido';
     const txt = money(subtotal() + (n > 1 ? f || 0 : 0)) + (n > 1 && od.kind === 'domicilio' && f === null ? ' + envío' : '');
     const tv = $('[data-totv]');
@@ -441,13 +464,13 @@
         if (r.name && digits(f.phone.value) === p && (!f.name.value.trim() || f.name.value === autoName)) {
           f.name.value = autoName = r.name;
           od.name = r.name;
-          $('[data-known]').hidden = false;
+          UI.show($('[data-known]'));
           syncBar();
         }
       } catch { /* sin conexión: lo escribe el cliente */ }
     };
     f.phone.addEventListener('input', () => { f.phone.value = digits(f.phone.value).slice(0, 15); });
-    f.name.addEventListener('input', () => { $('[data-known]').hidden = true; });
+    f.name.addEventListener('input', () => { UI.hide($('[data-known]')); });
     f.addEventListener('input', () => {
       od.name = f.name.value; od.phone = f.phone.value; od.notes = f.notes.value; od.hp = f.empresa.value;
       look(digits(od.phone));
@@ -584,6 +607,7 @@
       $('[data-lookup] [name=phone]').blur();
       const act = r.orders.find((o) => ACTIVE.includes(o.status));
       if (act || r.orders.length === 1) return go('track', { p: { code: (act || r.orders[0]).code } });
+      UI.popIn([box]);
       box.innerHTML = `<div class="lk-list">${r.orders.map((o) => `<button class="upcoming" type="button" data-track="${esc(o.code)}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 18)}
         <span class="t"><b>#${esc(o.code)} · ${esc(STATUS[o.status])}</b><span>${money(o.total)} · ${esc(timeOf(o.created_at))}</span></span>${icon('chevron-right', 16)}</button>`).join('')}</div>`;
     } catch (err) { box.innerHTML = `<p class="lk-msg">${esc(err.message)}</p>`; }
@@ -621,7 +645,7 @@
     if (tr) return go('track', { p: { code: tr.dataset.track } });
     if (t.closest('[data-back]')) return goBack();
     if (t.closest('[data-install]')) return UI.app.install();
-    if (t.closest('[data-tipx]')) { saveJSON(STORE_TIP, true); t.closest('.itip').remove(); return; }
+    if (t.closest('[data-tipx]')) { saveJSON(STORE_TIP, true); const tip = t.closest('.itip'); UI.leave(tip, () => tip.remove()); return; }
     const cn = t.closest('[data-cancel]');
     if (cn) {
       if (!(await UI.confirmDialog('Ya no lo prepararemos.', { title: '¿Cancelar tu pedido?', ok: 'Sí, cancelar', danger: true }))) return;
@@ -645,8 +669,7 @@
       od.cart[id] = Math.max(0, Math.min(50, (od.cart[id] || 0) + (inc ? 1 : -1)));
       if (!od.cart[id]) delete od.cart[id];
       const row = $(`[data-q="${id}"]`);
-      row.outerHTML = item(P.find((p) => p.id === id), true);
-      $(`[data-q="${id}"]`)?.animate([{ transform: 'scale(.985)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+      if (row) qtyFx(row, od.cart[id] || 0);
       $('[data-cartsum]')?.replaceChildren();
       syncBar();
       return;
@@ -656,7 +679,7 @@
       od.kind = kd.dataset.kind;
       $$('[data-kind]').forEach((x) => x.setAttribute('aria-pressed', String(x === kd)));
       const w = $('[data-minwarn]');
-      if (w) w.hidden = od.kind !== 'domicilio';
+      if (w) UI.showIf(w, od.kind === 'domicilio');
       syncBar();
       return;
     }

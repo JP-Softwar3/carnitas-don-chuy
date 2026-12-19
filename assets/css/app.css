@@ -1847,3 +1847,9 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
   .overlay .overlay-bg { transition: opacity .38s ease; }
 }
 .dd-pop { transition: opacity .18s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
+/* ----- Animaciones v6: entrar y salir con el mismo movimiento ----- */
+.toast { animation: none; }
+.mi { transition: border-color .2s ease, box-shadow .25s ease, background-color .2s ease; }
+.pcard .mph, .pcard .t, .wday { transition: opacity .25s ease; }
+.ocard.is-new { animation: oc-pop .42s cubic-bezier(.2, .8, .2, 1); }
+@keyframes oc-pop { from { opacity: 0; transform: translateY(-10px) scale(.96); } }
