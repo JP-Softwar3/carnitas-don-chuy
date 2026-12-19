@@ -99,17 +99,35 @@
     setTimeout(() => el.remove(), 260);
   };
   // Esqueleto con la forma de la página mientras llegan los datos (en vez de un "Cargando…")
-  const SK = (w, h, r = 10, extra = '') => `<i class="sk" style="width:${w};height:${h};border-radius:${r}px;${extra}"></i>`;
+  const SK = (w, h, r = 10, extra = '', tone = '') => `<i class="sk ${tone}" style="width:${w};height:${h};border-radius:${r}px;${extra}"></i>`;
+  // Copia exacta de cada pantalla (mismas medidas y lugares), para que al cargar no "brinque" nada
   const SKELETON = {
-    menu: () => `<div class="sk-page sk-book">
-        <div class="sk-top">${SK('38px', '38px', 19)}${SK('140px', '14px', 7)}</div>
-        ${SK('100%', 'auto', 0, 'aspect-ratio:1/1;display:block')}
-        <div class="sk-pad">${SK('100%', '56px', 14)}<div class="sk-row">${SK('auto', '56px', 14, 'flex:1')}${SK('auto', '56px', 14, 'flex:1')}</div>
-        ${SK('60%', '16px', 8, 'margin-top:12px')}<div class="sk-row">${SK('132px', '150px', 14)}${SK('132px', '150px', 14)}${SK('132px', '150px', 14)}</div></div></div>`,
-    panel: () => `<div class="sk-page sk-agenda">
-        <div class="sk-top">${SK('38px', '38px', 19)}<span class="sk-col">${SK('160px', '16px', 8)}${SK('110px', '12px', 6)}</span></div>
-        ${SK('100%', '110px', 16)}<div class="sk-grid">${SK('100%', '86px', 14)}${SK('100%', '86px', 14)}${SK('100%', '86px', 14)}${SK('100%', '86px', 14)}</div>
-        ${SK('100%', '120px', 16)}</div>`,
+    // Inicio del cliente: encabezado, portada (título y logo), Ordenar, Ver menú / Mi pedido, Cómo llegar
+    menu: () => `<div class="sk-page sk-home">
+        <div class="sk-top">${SK('38px', '38px', 19)}<span class="sk-col">${SK('190px', '14px', 7)}${SK('120px', '10px', 5)}</span></div>
+        <div class="sk-hero">
+          <span class="sk-hero-t">${SK('56%', '8.6%', 8, '', 'l')}${SK('62%', '8.6%', 8, '', 'l')}${SK('58%', '8.6%', 8, '', 'l')}</span>
+          ${SK('29%', 'auto', 999, 'aspect-ratio:1/1;position:absolute;left:66%;top:62%', 'l')}
+        </div>
+        <div class="sk-pad">${SK('100%', '48px', 12, '', 'd')}
+          <div class="sk-row">${SK('auto', '48px', 12, 'flex:1')}${SK('auto', '48px', 12, 'flex:1')}</div></div>
+        ${window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone ? '' : `<div class="sk-tip">${SK('36px', '36px', 10)}<span class="sk-col" style="flex:1">${SK('90px', '13px', 6)}${SK('70%', '11px', 5)}</span>${SK('72px', '32px', 8)}</div>`}
+        <div class="sk-pad sk-sec">${SK('110px', '20px', 8)}${SK('92px', '13px', 6)}${SK('100%', '220px', 12)}${SK('100%', '48px', 12)}</div>
+      </div>`,
+    // Panel (siempre abre en Pedidos): encabezado, estado, filtros, tarjetas cortas y la barra de abajo
+    panel: () => `<div class="sk-page sk-panel">
+        <div class="sk-head">${SK('38px', '38px', 19)}<span class="sk-col">${SK('118px', '24px', 8)}${SK('230px', '12px', 6)}${SK('120px', '12px', 6)}</span></div>
+        <div class="sk-between sk-state">${SK('200px', '30px', 15)}${SK('100px', '12px', 6)}</div>
+        <div class="sk-seg">${SK('100%', '34px', 8, '', 'd')}<i></i><i></i><i></i></div>
+        ${[0, 1].map(() => `<div class="sk-card">
+          <div class="sk-between" style="height:24px">${SK('130px', '24px', 12)}${SK('100px', '11px', 6)}</div>
+          <div class="sk-between" style="height:25px">${SK('140px', '17px', 7)}${SK('46px', '12px', 6)}</div>
+          <div class="sk-between" style="height:26px">${SK('60%', '13px', 6)}${SK('56px', '20px', 7)}</div>
+          <div class="sk-row" style="margin-top:4px">${SK('auto', '38px', 10, 'flex:1', 'd')}${SK('46px', '38px', 10)}</div></div>`).join('')}
+        <div class="sk-nav"><span>${SK('22px', '22px', 6)}${SK('34px', '9px', 4)}</span><span>${SK('22px', '22px', 6)}${SK('44px', '9px', 4)}</span>
+          <span class="sk-navc">${SK('52px', '52px', 26, '', 'd')}${SK('44px', '9px', 4)}</span>
+          <span>${SK('22px', '22px', 6)}${SK('50px', '9px', 4)}</span><span>${SK('22px', '22px', 6)}${SK('40px', '9px', 4)}</span></div>
+      </div>`,
   };
   const loading = (kind = KIND || 'menu') => screen(SKELETON[kind] ? SKELETON[kind]() : SKELETON.menu());
   const field = (name, label, type, extra = '') => `<label class="field"><span>${label}</span><input name="${name}" type="${type}" ${extra}></label>`;

@@ -1904,3 +1904,55 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 /* Filtros con píldora que se desliza: el fondo lo pone la píldora; el botón no hace fundido de color (eso parpadeaba al final) */
 .seg.ofilter button, .seg.ofilter button.on, .seg.ofilter button.llegando, .seg.ofilter button.soltando { transition: color .2s ease; }
 .seg.ofilter .pildora-movil { will-change: transform; }
+/* Píldora con squash and stretch (la animación va por JS, sólo transform) */
+.pildora-movil { transition: none !important; will-change: transform; }
+/* Los avisos siempre por encima de todo; en Pedidos con el botón +, suben para no quedar debajo de él */
+.toasts { z-index: 500; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+body:has([data-section="orders"]:not([hidden]) #newOrderFab:not([hidden])) .toasts { transform: translate(-50%, -74px); }
+/* ----- Esqueleto de carga igual a cada pantalla ----- */
+.sk-page .sk.d { background: linear-gradient(90deg, #d4d4d8 0%, #e4e4e7 40%, #d4d4d8 80%) 0 0 / 300% 100%; }
+.sk-page .sk.l { background: linear-gradient(90deg, #3f3f46 0%, #52525b 40%, #3f3f46 80%) 0 0 / 300% 100%; }
+.sk-home { gap: 0; background: #fff; min-height: 100vh; }
+.sk-home .sk-top { height: 60px; }
+.sk-hero { position: relative; width: 100%; aspect-ratio: 1 / 1; background: #27272a; container-type: inline-size; }
+.sk-hero-t { position: absolute; left: 6%; top: 62%; width: 100%; display: grid; gap: 1.6cqw; }
+.sk-hero-t .sk { height: 8.6cqw !important; }
+.sk-home .sk-pad { padding: 16px 16px 0; gap: 10px; }
+.sk-home .sk-sec { padding-top: 26px; gap: 8px; }
+.sk-panel { gap: 0; width: min(560px, 100%); min-height: 100vh; padding: calc(16px + env(safe-area-inset-top)) 16px 0; }
+.sk-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.sk-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sk-panel > .sk-between { margin: -4px 0 12px; }
+.sk-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--border); }
+.sk-seg .sk { width: auto !important; }
+.sk-seg i:not(.sk) { height: 34px; }
+.sk-card { display: grid; gap: 10px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--r); background: #fff; }
+.sk-card .sk-row { margin-top: 2px; }
+.sk-nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr 76px 1fr 1fr; align-items: end; height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--border); }
+.sk-nav > span { display: grid; justify-items: center; gap: 5px; padding-bottom: 10px; }
+.sk-navc { transform: translateY(-14px); }
+.sk-navc .sk:first-child { border: 4px solid #fff; box-sizing: content-box; }
+.sk-tip { display: flex; align-items: center; gap: 12px; margin: 16px 16px 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); }
+/* Esqueleto del panel: medidas tomadas de la pantalla de Pedidos */
+.sk-panel { padding: 16px 16px 0; }
+.sk-panel .sk-head { height: 72px; margin-bottom: 12px; }
+.sk-panel .sk-head .sk-col { gap: 7px; }
+.sk-panel > .sk-state { height: 30px; margin: 0 0 12px; }
+.sk-panel .sk-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; height: 42px; padding: 3px; margin: 0 0 12px; box-sizing: border-box; align-items: center; }
+.sk-panel .sk-seg i:not(.sk) { height: 34px; }
+.sk-panel .sk-card { gap: 8px; padding: 14px 14px 14px 15px; margin-bottom: 12px; }
+.sk-panel .sk-nav { height: calc(var(--nav-h) + env(safe-area-inset-bottom)); align-items: center; }
+.sk-panel .sk-nav > span { padding-bottom: 0; }
+.sk-panel .sk-navc { transform: translateY(-20px); }
+.sk-panel .sk-navc .sk:first-child { border: 4px solid #fff; }
+.sk-page.sk-panel, .sk-page.sk-home { align-content: start; gap: 0; }
+.sk-card { align-content: start; }
+/* Esqueleto del inicio: medidas tomadas de la página real */
+.sk-home .sk-top { height: 56px; }
+.sk-home .sk-hero { margin-top: 0; }
+.sk-home > .sk-pad:not(.sk-sec) { padding: 16px 16px 0; gap: 10px; }
+.sk-home .sk-tip { box-sizing: border-box; height: 69px; margin: 16px 16px 0; }
+.sk-home .sk-sec { padding-top: 37px; gap: 0; }
+.sk-home .sk-sec > .sk:nth-child(1) { height: 20px !important; margin-bottom: 8px; }
+.sk-home .sk-sec > .sk:nth-child(2) { margin-bottom: 10px; }
+.sk-home .sk-sec > .sk:nth-child(3) { margin-bottom: 10px; }

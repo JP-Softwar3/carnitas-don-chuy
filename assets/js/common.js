@@ -266,7 +266,7 @@
     if (!el || reduceMotion || !dir) return;
     el.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: EASE_IN, fill: 'backwards' });
   }
-  const PILL_MS = 300;
+  const PILL_MS = 440;
   function slidePill(group, from, to, done) {
     const finish = () => {
       from?.classList.remove('on', 'soltando');
@@ -282,19 +282,32 @@
     const ob0 = g && box(from), ob1 = g && box(to);
     const r0 = ob0 ? { left: ob0.left + base.left - group.scrollLeft, top: ob0.top + base.top - group.scrollTop, width: ob0.width, height: ob0.height } : from.getBoundingClientRect();
     const r1 = ob1 ? { left: ob1.left + base.left - group.scrollLeft, top: ob1.top + base.top - group.scrollTop, width: ob1.width, height: ob1.height } : to.getBoundingClientRect();
+    // La píldora ya está donde va a quedar y viaja con "squash and stretch": se estira al moverse,
+    // se aplasta un poquito al llegar y rebota a su forma (sólo transform: fluido)
     const p = document.createElement('span');
     p.className = 'pildora-movil';
     p.setAttribute('aria-hidden', 'true');
-    p.style.cssText = `left:${r0.left - base.left + group.scrollLeft}px;top:${r0.top - base.top + group.scrollTop}px;` +
-      `width:${r0.width}px;height:${r0.height}px;border-radius:${getComputedStyle(from).borderRadius}`;
+    p.style.cssText = `left:${r1.left - base.left + group.scrollLeft}px;top:${r1.top - base.top + group.scrollTop}px;` +
+      `width:${r1.width}px;height:${r1.height}px;border-radius:${getComputedStyle(to).borderRadius};transition:none;transform-origin:center`;
     group.appendChild(p);
     from.classList.add('soltando');
-    p.getBoundingClientRect(); // fija el punto de partida
-    p.style.transform = `translate(${r1.left - r0.left}px, ${r1.top - r0.top}px)`;
-    p.style.width = r1.width + 'px';
-    p.style.height = r1.height + 'px';
     to.classList.add('llegando');
-    setTimeout(() => { p.remove(); finish(); }, PILL_MS);
+    const dx = r0.left + r0.width / 2 - (r1.left + r1.width / 2), dy = r0.top + r0.height / 2 - (r1.top + r1.height / 2);
+    const sx0 = r0.width / r1.width, sy0 = r0.height / r1.height;
+    const horiz = Math.abs(dx) >= Math.abs(dy), dist = Math.hypot(dx, dy), size = horiz ? r1.width : r1.height;
+    const st = 1 + Math.min(0.32, dist / (size * 3.2));          // cuánto se estira según la distancia
+    const sq = 1 / Math.sqrt(st);                                 // y cuánto se adelgaza para conservar el volumen
+    const dir = horiz ? Math.sign(dx) : Math.sign(dy);
+    const S = (a, b) => (horiz ? `scale(${a}, ${b})` : `scale(${b}, ${a})`);
+    const T = (k) => `translate(${dx * k}px, ${dy * k}px)`;
+    const over = horiz ? `translate(${-dir * 3}px, 0)` : `translate(0, ${-dir * 3}px)`;
+    p.animate([
+      { transform: `${T(1)} scale(${sx0}, ${sy0})`, easing: 'cubic-bezier(.45, 0, .55, 1)' },
+      { transform: `${T(0.45)} ${S(st, sq)}`, offset: 0.42, easing: 'cubic-bezier(.3, .6, .4, 1)' },
+      { transform: `${over} ${S(0.9, 1.1)}`, offset: 0.72, easing: 'cubic-bezier(.4, 0, .4, 1)' },
+      { transform: `translate(0, 0) ${S(1.04, 0.96)}`, offset: 0.88, easing: 'ease-out' },
+      { transform: 'none' },
+    ], { duration: PILL_MS, fill: 'forwards' }).onfinish = () => { p.remove(); finish(); };
   }
 
   // ---------- Listas desplegables con diseño propio ----------

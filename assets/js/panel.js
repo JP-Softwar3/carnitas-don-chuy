@@ -69,7 +69,7 @@
       body: `<div class="os">
         <div class="oc-top"><span class="oc-kind ${o.kind}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 14)} ${o.kind === 'domicilio' ? 'Envío a domicilio' : 'Para recoger'}</span>
           <span class="oc-time">${esc(timeOf(o.created_at))} · ${esc(STATUS[o.status])}</span></div>
-        <div class="os-contact"><span>${icon('phone', 15)} ${esc(phoneFmt(o.phone))}</span><span class="os-code">#${esc(o.code)}</span></div>
+        <div class="os-contact">${o.phone ? `<span>${icon('phone', 15)} ${esc(phoneFmt(o.phone))}</span>` : `<span class="muted">${icon('phone', 15)} Sin teléfono</span>`}<span class="os-code">#${esc(o.code)}</span></div>
         <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
         ${o.kind === 'domicilio' ? `<a class="oc-addr" href="${esc(mapHref(o))}" target="_blank" rel="noopener">${icon('map-pin', 15)}<span>${esc(o.address)}${o.address_ref ? `<small>${esc(o.address_ref)}</small>` : ''}</span>${icon('external', 14)}</a>` : ''}
         ${o.location ? `<div class="os-map"><a class="os-map-frame" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.location)}" target="_blank" rel="noopener" aria-label="Abrir la ubicación del cliente en Google Maps"><iframe src="https://www.google.com/maps?q=${encodeURIComponent(o.location)}&z=17&output=embed&hl=es" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Ubicación del cliente" tabindex="-1"></iframe><span class="os-map-go">${icon('navigation', 14)} Cómo llegar</span></a><small>${icon('map-pin', 13)} Ubicación que compartió el cliente · toca el mapa para abrirla</small></div>` : ''}
@@ -80,10 +80,10 @@
         </dl>
         <div class="oc-actions">
           <button class="btn btn-primary btn-block" type="button" data-st="${n.st}">${icon(n.ic, 16)} ${n.label}</button>
-          <div class="row2">
+          ${o.phone ? `<div class="row2">
             ${UI.waBtn(waHref(o), 'WhatsApp', '', '')}
             <a class="btn" href="tel:${esc(digits(o.phone))}">${icon('phone', 15)} Llamar</a>
-          </div>
+          </div>` : ''}
           <button class="btn btn-ghost btn-block oc-cancel" type="button" data-st="cancelado">Cancelar pedido</button>
         </div></div>`,
     });
@@ -161,7 +161,12 @@
     // El aviso de "Nada en…" se acomoda igual que una tarjeta más: todo se mueve a la vez, sin brincos
     UI.filterCards(box, (c) => (c.hasAttribute('data-oempty') ? !any : inFilter(find(c))), '.ocard[data-oid], [data-oempty]');
   }
-
+  function addCancelled(o, by) {
+    if (state.cancelled.some((c) => c.id === o.id)) return;
+    state.cancelled.unshift({ id: o.id, name: o.name, code: o.code, total: o.total, by });
+    state.cancelled = state.cancelled.slice(0, 20);
+    try { sessionStorage.setItem('donchuy.cancelados', JSON.stringify(state.cancelled)); } catch { /* sin almacenamiento */ }
+  }
   function paintShopState() {
     const s = state.settings;
     const el = $('#shopState');
@@ -239,7 +244,7 @@
         // Sale de este grupo con la misma salida suave y pasa al de su nuevo estado
         if (!card) renderOrders(); else UI.leave(card, renderOrders);
         // Avisar al cliente por WhatsApp del nuevo estado
-        toast(`${first(o.name)} · ${STATUS[st]}`, 'ok', 7000, { label: 'Avisar por WhatsApp', run: () => window.open(waHref(o, st), '_blank') });
+        toast(`${first(o.name)} · ${STATUS[st]}`, 'ok', 7000, o.phone ? { label: 'Avisar por WhatsApp', run: () => window.open(waHref(o, st), '_blank') } : null);
       }
     } catch (err) { toast(err.message, 'error', 5000); if (b) b.disabled = false; }
   }
@@ -919,7 +924,7 @@
             <div class="arch-det">
               <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''} · ${money(x.price)}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
               <p><b>Pedido</b> #${esc(o.code)} · llegó ${esc(timeOf(o.created_at))}, entregado ${esc(timeOf(o.updated_at))}</p>
-              <p><b>Cliente</b> ${esc(o.name)} · <a href="tel:${esc(digits(o.phone))}">${esc(phoneFmt(o.phone))}</a></p>
+              <p><b>Cliente</b> ${esc(o.name)}${o.phone ? ` · <a href="tel:${esc(digits(o.phone))}">${esc(phoneFmt(o.phone))}</a>` : ' · sin teléfono'}</p>
               ${o.kind === 'domicilio' ? `<p><b>Dirección</b> ${esc(o.address)}${o.address_ref ? ' · ' + esc(o.address_ref) : ''}</p>` : ''}
               ${o.delivery_fee ? `<p><b>Envío</b> ${money(o.delivery_fee)}</p>` : ''}
               ${o.notes ? `<p><b>Notas</b> ${esc(o.notes)}</p>` : ''}
@@ -1040,6 +1045,15 @@
       document.body.appendChild(form);
       form.submit();
     });
+    // "Pedidos en línea" y "Servicio a domicilio" se aplican en cuanto se tocan
+    ['accepting', 'delivery'].forEach((k) => f[k]?.addEventListener('change', async () => {
+      try {
+        const r = await api('/api/admin/settings', { body: { [k]: f[k].checked } });
+        state.settings = r.settings;
+        paintShopState();
+        toast(k === 'accepting' ? (f[k].checked ? 'Pedidos en línea activados' : 'Pedidos en línea en pausa') : (f[k].checked ? 'Servicio a domicilio activado' : 'Servicio a domicilio desactivado'));
+      } catch (err) { f[k].checked = !f[k].checked; toast(err.message, 'error', 5000); }
+    }));
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = Object.fromEntries(new FormData(f));
@@ -1327,6 +1341,10 @@
       prev.classList.remove('saving');
     };
     f.tagline.addEventListener('input', paint);
+    // El texto y el oscurecido de la portada se guardan solos (como el acomodo), sin ir hasta "Guardar"
+    let tagT = 0;
+    f.tagline.addEventListener('input', () => { clearTimeout(tagT); tagT = setTimeout(() => saveLayout({ tagline: f.tagline.value.trim() }), 700); });
+    dim.addEventListener('change', () => saveLayout({ hero_dim: +dim.value }));
     dim.addEventListener('input', () => { prev.style.setProperty('--dim', String((+dim.value || 0) / 100)); $('[data-dimval]', f).textContent = `${dim.value}%`; });
     $('#heroInput', f).addEventListener('change', async (e) => {
       const file = e.target.files[0];
