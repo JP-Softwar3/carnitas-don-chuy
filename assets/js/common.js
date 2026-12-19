@@ -266,7 +266,7 @@
     if (!el || reduceMotion || !dir) return;
     el.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: EASE_IN, fill: 'backwards' });
   }
-  const PILL_MS = 440;
+  const PILL_MS = 320;
   function slidePill(group, from, to, done) {
     const finish = () => {
       from?.classList.remove('on', 'soltando');
@@ -282,32 +282,18 @@
     const ob0 = g && box(from), ob1 = g && box(to);
     const r0 = ob0 ? { left: ob0.left + base.left - group.scrollLeft, top: ob0.top + base.top - group.scrollTop, width: ob0.width, height: ob0.height } : from.getBoundingClientRect();
     const r1 = ob1 ? { left: ob1.left + base.left - group.scrollLeft, top: ob1.top + base.top - group.scrollTop, width: ob1.width, height: ob1.height } : to.getBoundingClientRect();
-    // La píldora ya está donde va a quedar y viaja con "squash and stretch": se estira al moverse,
-    // se aplasta un poquito al llegar y rebota a su forma (sólo transform: fluido)
+    // La píldora ya está donde va a quedar y llega deslizándose con una curva suave (sin rebote)
     const p = document.createElement('span');
     p.className = 'pildora-movil';
     p.setAttribute('aria-hidden', 'true');
     p.style.cssText = `left:${r1.left - base.left + group.scrollLeft}px;top:${r1.top - base.top + group.scrollTop}px;` +
-      `width:${r1.width}px;height:${r1.height}px;border-radius:${getComputedStyle(to).borderRadius};transition:none;transform-origin:center`;
+      `width:${r1.width}px;height:${r1.height}px;border-radius:${getComputedStyle(to).borderRadius};transition:none;transform-origin:0 0`;
     group.appendChild(p);
     from.classList.add('soltando');
     to.classList.add('llegando');
-    const dx = r0.left + r0.width / 2 - (r1.left + r1.width / 2), dy = r0.top + r0.height / 2 - (r1.top + r1.height / 2);
-    const sx0 = r0.width / r1.width, sy0 = r0.height / r1.height;
-    const horiz = Math.abs(dx) >= Math.abs(dy), dist = Math.hypot(dx, dy), size = horiz ? r1.width : r1.height;
-    const st = 1 + Math.min(0.32, dist / (size * 3.2));          // cuánto se estira según la distancia
-    const sq = 1 / Math.sqrt(st);                                 // y cuánto se adelgaza para conservar el volumen
-    const dir = horiz ? Math.sign(dx) : Math.sign(dy);
-    const S = (a, b) => (horiz ? `scale(${a}, ${b})` : `scale(${b}, ${a})`);
-    const T = (k) => `translate(${dx * k}px, ${dy * k}px)`;
-    const over = horiz ? `translate(${-dir * 3}px, 0)` : `translate(0, ${-dir * 3}px)`;
     p.animate([
-      { transform: `${T(1)} scale(${sx0}, ${sy0})`, easing: 'cubic-bezier(.45, 0, .55, 1)' },
-      { transform: `${T(0.45)} ${S(st, sq)}`, offset: 0.42, easing: 'cubic-bezier(.3, .6, .4, 1)' },
-      { transform: `${over} ${S(0.9, 1.1)}`, offset: 0.72, easing: 'cubic-bezier(.4, 0, .4, 1)' },
-      { transform: `translate(0, 0) ${S(1.04, 0.96)}`, offset: 0.88, easing: 'ease-out' },
-      { transform: 'none' },
-    ], { duration: PILL_MS, fill: 'forwards' }).onfinish = () => { p.remove(); finish(); };
+      { transform: `translate(${r0.left - r1.left}px, ${r0.top - r1.top}px) scale(${r0.width / r1.width}, ${r0.height / r1.height})` },
+      { transform: 'none' },    ], { duration: PILL_MS, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).onfinish = () => { p.remove(); finish(); };
   }
 
   // ---------- Listas desplegables con diseño propio ----------
@@ -703,7 +689,7 @@
     pressedEl = el;
     el._press?.cancel();
     // Botones de filtro y pestañas: hundido suave (si no, parece que parpadean)
-    const s = el.closest('.seg') ? 0.97 : el.offsetWidth > 220 ? 0.97 : el.offsetWidth > 90 ? 0.95 : 0.9;
+    const s = el.closest('.seg, .bottom-nav') ? 0.97 : el.offsetWidth > 220 ? 0.97 : el.offsetWidth > 90 ? 0.96 : 0.93;
     el._press = el.animate([{ scale: '1' }, { scale: String(s) }], { duration: 120, easing: 'cubic-bezier(.2, 0, .2, 1)', fill: 'forwards' });
     el._pressS = s;
   }, { passive: true });
@@ -713,7 +699,8 @@
     pressedEl = null;
     const s = el._pressS || 0.95;
     el._press?.cancel();
-    el._press = el.animate([{ scale: String(s) }, { scale: String(1 + (1 - s) * 0.35), offset: 0.5 }, { scale: '1' }], { duration: 380, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+    // Regresa a su tamaño sin rebote: limpio
+    el._press = el.animate([{ scale: String(s) }, { scale: '1' }], { duration: 220, easing: 'cubic-bezier(.2, 0, .2, 1)' });
   };
   addEventListener('pointerup', unpress, { passive: true });
   addEventListener('pointercancel', unpress, { passive: true });

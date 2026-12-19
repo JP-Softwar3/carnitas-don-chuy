@@ -1956,3 +1956,13 @@ body:has([data-section="orders"]:not([hidden]) #newOrderFab:not([hidden])) .toas
 .sk-home .sk-sec > .sk:nth-child(1) { height: 20px !important; margin-bottom: 8px; }
 .sk-home .sk-sec > .sk:nth-child(2) { margin-bottom: 10px; }
 .sk-home .sk-sec > .sk:nth-child(3) { margin-bottom: 10px; }
+/* ----- Barra de abajo: resaltado que viaja (y pasa por debajo de Pedidos) ----- */
+.nav-glide { position: absolute; z-index: 0; background: var(--bg); pointer-events: none; will-change: left, top, width, height; }
+.bottom-nav .nav-item, .bottom-nav .nav-item.on, .bottom-nav .nav-item.soltando, .bottom-nav .nav-item.llegando { background: transparent !important; transition: color .2s ease; }
+.bottom-nav .nav-item { z-index: 1; }
+.nav-center-wrap { position: relative; z-index: 2; }
+/* El botón de Pedidos no cambia de lugar según la pestaña */
+.nav-center.on, .nav-center:active { transform: none; }
+/* Botones con píldora deslizante: el fondo lo pone la píldora (así no parpadean al final) */
+.seg button, .seg button.on, .seg button.llegando, .seg button.soltando { transition: color .2s ease; }
+.nav-glide { background: #ececee; }

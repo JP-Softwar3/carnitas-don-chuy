@@ -287,7 +287,7 @@
       const n = Object.values(cart).reduce((a, b) => a + b, 0);
       const fee = kind === 'domicilio' && f.delivery_fee.value.trim() !== '' ? +f.delivery_fee.value || 0 : 0;
       const tv = $('[data-ntotal]', el), txt = money(total() + fee) + (kind === 'domicilio' && f.delivery_fee.value.trim() === '' ? ' + envío' : '');
-      if (tv.textContent !== txt) { tv.textContent = txt; if (!reduceMotion) tv.animate([{ scale: '1.12' }, { scale: '1' }], { duration: 240, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
+      if (tv.textContent !== txt) { tv.textContent = txt; if (!reduceMotion) tv.animate([{ scale: '1.12' }, { scale: '1' }], { duration: 240, easing: 'cubic-bezier(.2, 0, .2, 1)' }); }
       $('[data-ncreate]', el).disabled = !n || (kind === 'domicilio' && f.address.value.trim().length < 3);
     };
     el.addEventListener('click', (e) => {
@@ -352,7 +352,7 @@
       outs[1].onfinish = () => { if (row.classList.contains('on')) return; outs.forEach((a) => a.cancel()); dec.hidden = true; qn.hidden = true; };
     } else {
       qn.textContent = q;
-      if (!reduceMotion) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
+      if (!reduceMotion) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.2, 0, .2, 1)' });
     }
   }
   // =====================================================================
@@ -447,7 +447,7 @@
     navigator.vibrate?.(15);
     drag = { el, hole, ox: r.left, oy: r.top, dx: x - r.left, dy: y - r.top, x, y, raf: 0, key: 'start', settle: 0, scrollRaf: 0, before: orderKey() };
     cacheRects();
-    if (!reduceMotion) el.animate([{ scale: '1' }, { scale: '1.05' }], { duration: 200, easing: 'cubic-bezier(.34, 1.56, .64, 1)', fill: 'forwards' });
+    if (!reduceMotion) el.animate([{ scale: '1' }, { scale: '1.05' }], { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)', fill: 'forwards' });
     drag.scrollRaf = requestAnimationFrame(autoScroll);
   }
   const schedule = () => { if (drag && !drag.raf) drag.raf = requestAnimationFrame(frame); };
@@ -1261,7 +1261,7 @@
         el.classList.add('hx-drag');
         prev.classList.add('arranging');
         navigator.vibrate?.(15);
-        if (!reduceMotion) el.animate([{ scale: '1' }, { scale: '1.06' }], { duration: 180, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'forwards' });
+        if (!reduceMotion) el.animate([{ scale: '1' }, { scale: '1.06' }], { duration: 180, easing: 'cubic-bezier(.2, 0, .2, 1)', fill: 'forwards' });
       }, 350);
       press = me;
     }, sig);
@@ -1294,7 +1294,7 @@
       cancelAnimationFrame(d.raf);
       heroFrameFinal(d);
       d.el.getAnimations().forEach((a) => a.cancel());
-      if (!reduceMotion) d.el.animate([{ scale: '1.06' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      if (!reduceMotion) d.el.animate([{ scale: '1.06' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.2, 0, .2, 1)' });
       d.el.classList.remove('hx-drag');
       prev.classList.remove('arranging');
       moved = true;
@@ -1476,17 +1476,60 @@
     enter();
     UI.slideIn(inEl, dir);
   }
+  // ---------- Barra de abajo: el resaltado viaja de una pestaña a otra ----------
+  // Si tiene que cruzar Pedidos (el botón redondo del centro) pasa por debajo, tomando la forma
+  // del semicírculo, y sale del otro lado: el botón de Pedidos no se puede atravesar.
+  const navBar = $('.bottom-nav');
+  const glide = document.createElement('span');
+  glide.className = 'nav-glide';
+  glide.setAttribute('aria-hidden', 'true');
+  navBar.appendChild(glide);
+  const NAV_ORDER = ['menu', 'archive', 'orders', 'share', 'settings'];
+  const itemBox = (key) => {
+    const el = $(`.nav-item[data-nav="${key}"]`, navBar);
+    return el && { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight, radius: 10 };
+  };
+  // La "U" bajo el botón redondo: abraza la mitad de abajo del círculo
+  const bowlBox = () => {
+    const c = $('.nav-center', navBar), w = c.offsetWidth + 14, h = c.offsetHeight / 2 + 9;
+    const cl = c.offsetLeft + (c.offsetParent === navBar ? 0 : c.offsetParent.offsetLeft), ct = c.offsetTop + (c.offsetParent === navBar ? 0 : c.offsetParent.offsetTop);
+    return { left: cl - 7, top: ct + c.offsetHeight / 2, width: w, height: h, radius: `0 0 ${w / 2}px ${w / 2}px / 0 0 ${h}px ${h}px` };
+  };
+  const frameOf = (b, extra = {}) => ({ left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px', borderRadius: typeof b.radius === 'number' ? b.radius + 'px' : b.radius, opacity: 1, ...extra });
+  let navKey = 'orders';
+  const placeGlide = (key) => {
+    glide.getAnimations().forEach((a) => a.cancel());
+    const b = key === 'orders' ? bowlBox() : itemBox(key);
+    if (!b) return;
+    Object.assign(glide.style, frameOf(b, { opacity: key === 'orders' ? 0 : 1 }));
+  };
   function syncNav(from, to) {
-    const group = $('#nav');
     const navOf = (s) => (s === 'product' ? 'menu' : s);
     const f = navOf(from), t = navOf(to);
     $('.nav-center').classList.toggle('on', t === 'orders');
-    if (f === t) return;
-    const fromEl = $(`.nav-item[data-nav="${f}"]`, group), toEl = $(`.nav-item[data-nav="${t}"]`, group);
-    if (fromEl && toEl) slidePill(group, fromEl, toEl);
-    else { $$('.nav-item', group).forEach((x) => x.classList.remove('on')); toEl?.classList.add('on'); }
+    $$('.nav-item', navBar).forEach((x) => x.classList.toggle('on', x.dataset.nav === t));
+    if (f === t && navKey === t) return;
+    const fromKey = navKey;
+    navKey = t;
+    if (reduceMotion) { placeGlide(t); return; }
+    const a = fromKey === 'orders' ? bowlBox() : itemBox(fromKey), z = t === 'orders' ? bowlBox() : itemBox(t);
+    if (!a || !z) { placeGlide(t); return; }
+    const i0 = NAV_ORDER.indexOf(fromKey), i1 = NAV_ORDER.indexOf(t);
+    const crosses = fromKey !== 'orders' && t !== 'orders' && (i0 - 2) * (i1 - 2) < 0;
+    const start = frameOf(a, { opacity: fromKey === 'orders' ? 0 : 1 });
+    const end = frameOf(z, { opacity: t === 'orders' ? 0 : 1 });
+    const frames = crosses
+      ? [start, { ...frameOf(bowlBox()), offset: 0.5 }, end]
+      : fromKey === 'orders' ? [start, { ...frameOf(bowlBox()), offset: 0.15 }, end]
+        : t === 'orders' ? [start, { ...frameOf(bowlBox()), offset: 0.8 }, end] : [start, end];
+    Object.assign(glide.style, end);
+    glide.getAnimations().forEach((x) => x.cancel());
+    // Cada tramo con su propia curva: frena al envolver el botón de Pedidos y vuelve a salir
+    if (frames.length === 3) { frames[0].easing = 'cubic-bezier(.4, 0, .6, 1)'; frames[1].easing = 'cubic-bezier(.4, 0, .2, 1)'; }
+    glide.animate(frames, { duration: crosses ? 620 : 380, easing: frames.length === 3 ? 'linear' : 'cubic-bezier(.4, 0, .2, 1)' });
   }
-  $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) showSection(b.dataset.nav); });
+  addEventListener('resize', () => placeGlide(navKey));
+  requestAnimationFrame(() => placeGlide(navKey));  $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) showSection(b.dataset.nav); });
   $('[data-newp-top]')?.addEventListener('click', () => openProduct(null));
 
   // ---------- Arranque ----------

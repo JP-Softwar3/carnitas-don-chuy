@@ -287,7 +287,7 @@
       outs[1].onfinish = () => { if (row.classList.contains('on')) return; outs.forEach((a) => a.cancel()); slidePlus(() => { dec.hidden = true; qn.hidden = true; }); };
     } else {
       qn.textContent = q;
-      if (!rm) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
+      if (!rm) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.2, 0, .2, 1)' });
     }
   }
   // ---------- Pedido en pasos ----------
@@ -364,7 +364,7 @@
     $('[data-totl]').textContent = od.kind === 'domicilio' && n > 1 ? 'Total' : 'Tu pedido';
     const txt = money(subtotal() + (n > 1 ? f || 0 : 0)) + (n > 1 && od.kind === 'domicilio' && f === null ? ' + envío' : '');
     const tv = $('[data-totv]');
-    if (tv.textContent !== txt) { tv.textContent = txt; if (!UI.reduceMotion) tv.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
+    if (tv.textContent !== txt) { tv.textContent = txt; if (!UI.reduceMotion) tv.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, 0, .2, 1)' }); }
   }
   function goStep(n) {
     const dir = n > od.step ? 1 : -1;
