@@ -1966,3 +1966,41 @@ body:has([data-section="orders"]:not([hidden]) #newOrderFab:not([hidden])) .toas
 /* Botones con píldora deslizante: el fondo lo pone la píldora (así no parpadean al final) */
 .seg button, .seg button.on, .seg button.llegando, .seg button.soltando { transition: color .2s ease; }
 .nav-glide { background: #ececee; }
+/* ----- Historial con jerarquía ----- */
+.arch-hero { display: grid; gap: 6px; padding: 18px 18px 16px; margin-bottom: 12px; border-radius: var(--r); background: var(--text); color: #fff; }
+.arch-hero > small { font-size: 12.5px; color: #a1a1aa; font-weight: 500; }
+.arch-big { font-size: 36px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.arch-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.arch-kpis span { display: grid; gap: 1px; padding: 10px 10px 9px; border-radius: var(--r-sm); background: rgba(255, 255, 255, .08); }
+.arch-kpis b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arch-kpis small { font-size: 11.5px; color: #a1a1aa; }
+.arch-split { display: flex; gap: 3px; height: 8px; margin-top: 10px; border-radius: 999px; overflow: hidden; }
+.arch-split i { display: block; min-width: 0; background: #fff; }
+.arch-split i + i { background: #71717a; }
+.arch-legend { display: flex; gap: 14px; font-size: 12px; color: #d4d4d8; }
+.arch-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.arch-legend i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.arch-legend span + span i { background: #71717a; }
+.arch-rank { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.arch-rank li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+.arch-rank li:last-child { border-bottom: 0; }
+.arch-rank .rk { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--bg); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.arch-rank li.top .rk { background: var(--text); color: #fff; }
+.arch-rank .t { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.arch-rank .t b { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arch-rank .t small { font-size: 12px; color: var(--text-2); }
+.arch-rank .bar { display: block; height: 6px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.arch-rank .bar i { display: block; height: 100%; border-radius: 999px; background: #a1a1aa; }
+.arch-rank li.top .bar i { background: var(--text); }
+.arch-rank em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.arch-rank li.muted .t b { font-weight: 500; color: var(--text-2); }
+.arch-ic { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--bg); color: var(--text); }
+.arch-ic.domicilio { background: var(--text); color: #fff; }
+.arch-list summary > .ico:last-child { width: 16px; height: 16px; color: var(--text-2); transition: transform .25s cubic-bezier(.2, 0, .2, 1); }
+.arch-list details[open] summary > .ico:last-child { transform: rotate(180deg); }
+/* El número rojo de un filtro siempre queda encima del botón de al lado */
+.seg.ofilter button:has(small:not(:empty)) { z-index: 3; }
+.seg.ofilter button small { z-index: 4; }
+/* Botón + : se hunde al tocarlo y aparece/desaparece con la misma animación que lo demás */
+.fab-add { transition: box-shadow .2s ease; }
+.fab-add:active { box-shadow: 0 6px 16px rgba(0, 0, 0, .22); }

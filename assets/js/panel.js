@@ -909,18 +909,32 @@
     $('#archDay').innerHTML = `<button class="icon-btn line" type="button" data-aday="${days[i + 1] || ''}" ${days[i + 1] ? '' : 'disabled'} aria-label="Día anterior">${icon('chevron-left')}</button>
       <label class="arch-date"><b>${d.day === d.today ? 'Hoy' : esc(dayLong(d.day))}</b><small>${d.day === d.today ? esc(dayLong(d.day)) : 'Toca para elegir otro día'}</small><input type="date" value="${d.day}" max="${d.today}" data-apick aria-label="Elegir día"></label>
       <button class="icon-btn line" type="button" data-aday="${i > 0 ? days[i - 1] : ''}" ${i > 0 ? '' : 'disabled'} aria-label="Día siguiente">${icon('chevron-right')}</button>`;
-    box.innerHTML = `<div class="arch-stats">
-        <div class="stat"><b>${money(s.sales)}</b><small>Vendido</small></div>
-        <div class="stat"><b>${s.delivered}</b><small>${s.delivered === 1 ? 'Pedido entregado' : 'Pedidos entregados'}</small></div>
-      </div>
+    // Resumen con jerarquía: lo vendido en grande, luego los datos que ayudan a decidir
+    const delivN = d.orders.filter((o) => o.kind === 'domicilio').length, pickN = d.orders.length - delivN;
+    const avg = s.delivered ? s.sales / s.delivered : 0;
+    const maxQ = Math.max(1, ...s.items.map((x) => x.qty));
+    box.innerHTML = `<section class="arch-hero">
+        <small>${d.day === d.today ? 'Vendido hoy' : 'Vendido ese día'}</small>
+        <b class="arch-big">${money(s.sales)}</b>
+        <div class="arch-kpis">
+          <span><b>${s.delivered}</b><small>${s.delivered === 1 ? 'pedido' : 'pedidos'}</small></span>
+          <span><b>${money(Math.round(avg))}</b><small>ticket promedio</small></span>
+          <span><b>${delivN}</b><small>${delivN === 1 ? 'envío' : 'envíos'}</small></span>
+        </div>
+        ${d.orders.length ? `<div class="arch-split" aria-label="Para recoger y a domicilio"><i style="flex:${pickN || 0.0001}"></i><i style="flex:${delivN || 0.0001}"></i></div>
+        <div class="arch-legend"><span><i></i>Para recoger ${pickN}</span><span><i></i>A domicilio ${delivN}</span></div>` : ''}
+      </section>
       ${s.items.length ? `<section class="card panel"><div class="section-t">Lo que se vendió</div>
-        <ul class="arch-items">${s.items.map((x) => `<li><b>${x.qty}</b><span>${esc(x.name)}${x.unit ? ` <small>${esc(x.unit)}</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}
-          ${s.delivery ? `<li class="muted"><b></b><span>Envíos</span><em>${money(s.delivery)}</em></li>` : ''}</ul></section>` : ''}
-      <section class="card panel"><div class="section-t">Pedidos entregados</div>
+        <ol class="arch-rank">${s.items.map((x, n) => `<li class="${n === 0 ? 'top' : ''}">
+            <span class="rk">${n + 1}</span>
+            <span class="t"><b>${esc(x.name)}</b><small>${x.unit ? `${x.qty} × ${esc(x.unit)}` : `${x.qty} ${x.qty === 1 ? 'pieza' : 'piezas'}`}</small>
+              <span class="bar"><i style="width:${Math.max(6, Math.round((x.qty / maxQ) * 100))}%"></i></span></span>
+            <em>${money(x.total)}</em></li>`).join('')}
+          ${s.delivery ? `<li class="muted"><span class="rk">${icon('moto', 14)}</span><span class="t"><b>Envíos</b></span><em>${money(s.delivery)}</em></li>` : ''}</ol></section>` : ''}      <section class="card panel"><div class="section-t">Pedidos entregados</div>
         ${d.orders.length ? `<ul class="arch-list">${d.orders.map((o) => `<li>
-          <details><summary><span class="tm">${esc(timeOf(o.updated_at))}</span>
-            <span class="t"><b>${esc(o.name)}</b><small>${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${o.items.reduce((t, x) => t + x.qty, 0)} productos</small></span>
-            <em>${money(o.total)}</em></summary>
+          <details><summary><span class="arch-ic ${o.kind}">${icon(o.kind === 'domicilio' ? 'moto' : 'bag', 16)}</span>
+            <span class="t"><b>${esc(o.name)}</b><small>${esc(timeOf(o.updated_at))} · ${o.kind === 'domicilio' ? 'A domicilio' : 'Para recoger'} · ${o.items.reduce((t, x) => t + x.qty, 0)} productos</small></span>
+            <em>${money(o.total)}</em>${icon('chevron-down', 16)}</summary>
             <div class="arch-det">
               <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''} · ${money(x.price)}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
               <p><b>Pedido</b> #${esc(o.code)} · llegó ${esc(timeOf(o.created_at))}, entregado ${esc(timeOf(o.updated_at))}</p>
@@ -931,7 +945,8 @@
             </div></details></li>`).join('')}</ul>`
           : `<p class="nx-empty">${d.day === d.today ? 'Aún no hay pedidos entregados hoy.' : 'Sin pedidos entregados ese día.'}</p>`}
       </section>`;
-  }  $('[data-section="archive"]').addEventListener('click', (e) => {
+  }
+  $('[data-section="archive"]').addEventListener('click', (e) => {
     const b = e.target.closest('[data-aday]');
     if (b && b.dataset.aday) { state.archiveDay = b.dataset.aday; renderArchive(); }
   });
@@ -1489,13 +1504,15 @@
     const el = $(`.nav-item[data-nav="${key}"]`, navBar);
     return el && { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight, radius: 10 };
   };
-  // La "U" bajo el botón redondo: abraza la mitad de abajo del círculo
+  // Bajo el botón redondo: llena el espacio que queda debajo del círculo y lo rodea sin tocarlo
+  // (el círculo queda encima con su borde blanco, así se ve que lo esquiva)
   const bowlBox = () => {
-    const c = $('.nav-center', navBar), w = c.offsetWidth + 14, h = c.offsetHeight / 2 + 9;
-    const cl = c.offsetLeft + (c.offsetParent === navBar ? 0 : c.offsetParent.offsetLeft), ct = c.offsetTop + (c.offsetParent === navBar ? 0 : c.offsetParent.offsetTop);
-    return { left: cl - 7, top: ct + c.offsetHeight / 2, width: w, height: h, radius: `0 0 ${w / 2}px ${w / 2}px / 0 0 ${h}px ${h}px` };
-  };
-  const frameOf = (b, extra = {}) => ({ left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px', borderRadius: typeof b.radius === 'number' ? b.radius + 'px' : b.radius, opacity: 1, ...extra });
+    const c = $('.nav-center', navBar);
+    const ox = c.offsetParent === navBar ? 0 : c.offsetParent.offsetLeft, oy = c.offsetParent === navBar ? 0 : c.offsetParent.offsetTop;
+    const cl = c.offsetLeft + ox, ct = c.offsetTop + oy;
+    const top = ct + c.offsetHeight * 0.42, bottom = navBar.clientHeight - 6 - (parseFloat(getComputedStyle(navBar).paddingBottom) || 0);
+    return { left: cl - 10, top, width: c.offsetWidth + 20, height: Math.max(20, bottom - top), radius: '14px' };
+  };  const frameOf = (b, extra = {}) => ({ left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px', borderRadius: typeof b.radius === 'number' ? b.radius + 'px' : b.radius, opacity: 1, ...extra });
   let navKey = 'orders';
   const placeGlide = (key) => {
     glide.getAnimations().forEach((a) => a.cancel());
@@ -1526,7 +1543,7 @@
     glide.getAnimations().forEach((x) => x.cancel());
     // Cada tramo con su propia curva: frena al envolver el botón de Pedidos y vuelve a salir
     if (frames.length === 3) { frames[0].easing = 'cubic-bezier(.4, 0, .6, 1)'; frames[1].easing = 'cubic-bezier(.4, 0, .2, 1)'; }
-    glide.animate(frames, { duration: crosses ? 620 : 380, easing: frames.length === 3 ? 'linear' : 'cubic-bezier(.4, 0, .2, 1)' });
+    glide.animate(frames, { duration: crosses ? 440 : 300, easing: frames.length === 3 ? 'linear' : 'cubic-bezier(.4, 0, .2, 1)' });
   }
   addEventListener('resize', () => placeGlide(navKey));
   requestAnimationFrame(() => placeGlide(navKey));  $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) showSection(b.dataset.nav); });

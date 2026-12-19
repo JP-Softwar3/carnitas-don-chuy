@@ -680,7 +680,7 @@
     entering.forEach((c, i) => { c._ff = c.animate([{ opacity: 0, transform: 'scale(.82)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 90 + Math.min(i, 10) * 35, easing: FX_OUT, fill: 'backwards' }); });
   }
   // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
-  const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .nav-item, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
+  const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .nav-item, .nav-center, .fab-add, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
   let pressedEl = null;
   document.addEventListener('pointerdown', (e) => {
     if (reduceMotion || e.button > 0) return;
