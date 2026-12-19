@@ -1987,3 +1987,11 @@ body:has([data-section="orders"]:not([hidden]) #newOrderFab:not([hidden])) .toas
 .arch-det { padding: 0 14px 14px; }/* Contenedor del resaltado: fijo en la barra, con el hueco alrededor del botón de Pedidos */
 .nav-glide-wrap { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: visible; }
 .nav-glide-wrap .nav-glide { position: absolute; z-index: 0; }
+/* Barra de abajo: cinco espacios iguales, Pedidos exactamente al centro; los botones no se mueven */
+.bottom-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); padding-left: 6px; padding-right: 6px; }
+.bottom-nav .nav-item { margin: 0 4px; min-width: 0; }
+.nav-center-wrap { justify-self: stretch; justify-items: center; min-width: 0; }
+.bottom-nav .nav-item, .nav-center, .nav-center-wrap { transform: none !important; scale: none !important; }
+.nav-center, .nav-center.on, .nav-center:active { transition: background-color .2s ease; }
+/* El espacio de la barra de desplazamiento siempre reservado: el ancho no cambia entre secciones largas y cortas */
+html { scrollbar-gutter: stable; }

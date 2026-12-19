@@ -1532,9 +1532,13 @@
     const dist = Math.abs(a.left - z.left);
     Object.assign(glide.style, frameOf(z));
     glide.getAnimations().forEach((x) => x.cancel());
-    glide.animate([frameOf(a), frameOf(z)], { duration: Math.round(Math.min(460, 240 + dist * 0.7)), easing });
+    const anim = glide.animate([frameOf(a), frameOf(z)], { duration: Math.round(Math.min(460, 240 + dist * 0.7)), easing });
+    anim.onfinish = () => { if (navKey === t) placeGlide(t); }; // queda exactamente sobre la opción
   }
+  // Si la barra cambia de tamaño (girar el teléfono, cargar la letra, escritorio) el resaltado se vuelve a poner justo en su lugar
   addEventListener('resize', () => placeGlide(navKey));
+  if ('ResizeObserver' in window) new ResizeObserver(() => { if (!glide.getAnimations().length) placeGlide(navKey); }).observe(navBar);
+  document.fonts?.ready.then(() => placeGlide(navKey));
   requestAnimationFrame(() => placeGlide(navKey));  $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) showSection(b.dataset.nav); });
   $('[data-newp-top]')?.addEventListener('click', () => openProduct(null));
 
