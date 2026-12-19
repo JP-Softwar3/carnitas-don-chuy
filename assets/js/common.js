@@ -275,8 +275,13 @@
       done?.();
     };
     if (!from || from === to || reduceMotion || !group) { finish(); return; }
+    // Medidas de diseño (sin el "hundido" del toque), así la píldora llega exactamente del tamaño del botón
+    const box = (el) => (el.offsetParent === group ? { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight } : null);
     const base = group.getBoundingClientRect();
-    const r0 = from.getBoundingClientRect(), r1 = to.getBoundingClientRect();
+    const g = getComputedStyle(group).position === 'static' ? null : group;
+    const ob0 = g && box(from), ob1 = g && box(to);
+    const r0 = ob0 ? { left: ob0.left + base.left - group.scrollLeft, top: ob0.top + base.top - group.scrollTop, width: ob0.width, height: ob0.height } : from.getBoundingClientRect();
+    const r1 = ob1 ? { left: ob1.left + base.left - group.scrollLeft, top: ob1.top + base.top - group.scrollTop, width: ob1.width, height: ob1.height } : to.getBoundingClientRect();
     const p = document.createElement('span');
     p.className = 'pildora-movil';
     p.setAttribute('aria-hidden', 'true');

@@ -1901,3 +1901,6 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .os-map-frame iframe { pointer-events: none; }
 .os-map-go { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--text); color: #fff; font: 600 13px var(--font); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
 .seg.ofilter button { transition: background-color .2s ease, color .2s ease; }
+/* Filtros con píldora que se desliza: el fondo lo pone la píldora; el botón no hace fundido de color (eso parpadeaba al final) */
+.seg.ofilter button, .seg.ofilter button.on, .seg.ofilter button.llegando, .seg.ofilter button.soltando { transition: color .2s ease; }
+.seg.ofilter .pildora-movil { will-change: transform; }
