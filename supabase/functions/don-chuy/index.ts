@@ -479,7 +479,8 @@ async function adminRoute(method, path, body, q, me) {
     // Portada: dónde va el título, el aviso de abierto y el logo (en % del cuadro), y si se ve el logo
     if (body.hero_layout && typeof body.hero_layout === 'object') {
       const L = body.hero_layout, pos = (o) => ({ x: Math.max(0, Math.min(100, Math.round((+o?.x || 0) * 10) / 10)), y: Math.max(0, Math.min(100, Math.round((+o?.y || 0) * 10) / 10)) });
-      v.hero_layout = JSON.stringify({ title: pos(L.title), state: pos(L.state), logo: { ...pos(L.logo), show: !!L.logo?.show, size: Math.max(14, Math.min(60, Math.round(+L.logo?.size || 30))) } });
+      const color = /^#[0-9a-f]{6}$/i.test(String(L.title?.color || '')) ? String(L.title.color).toLowerCase() : '#ffffff';
+      v.hero_layout = JSON.stringify({ title: { ...pos(L.title), color }, state: pos(L.state), logo: { ...pos(L.logo), show: !!L.logo?.show, size: Math.max(14, Math.min(60, Math.round(+L.logo?.size || 30))) } });
     } else if (body.hero_layout === null) v.hero_layout = '';
     if (body.hero_dim !== undefined) v.hero_dim = String(Math.max(0, Math.min(85, Math.round(+body.hero_dim) || 0)));
     ['accepting', 'delivery'].forEach((k) => { if (body[k] !== undefined) v[k] = body[k] ? '1' : '0'; });

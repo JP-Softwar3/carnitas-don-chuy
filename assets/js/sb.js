@@ -186,6 +186,15 @@
   }
 
   window.SB = {
+    /** Vuelve a pedir el menú y la portada; si algo cambió (por ejemplo, el dueño cambió la portada) la página se actualiza sola. */
+    async refresh() {
+      try {
+        const b = await callJson('boot/menu');
+        const before = localStorage.getItem(BOOT_KEY);
+        saveBoot(b);
+        if (JSON.stringify(b) !== before) window.dispatchEvent(new CustomEvent('sb:boot', { detail: b }));
+      } catch { /* sin internet: se queda como está */ }
+    },
     /** Carga los datos iniciales desde Supabase (en el panel, después de entrar) y luego los scripts. */
     async start(kind, scripts) {
       // Clientes: si ya abrió antes, la página sale al instante con los datos guardados

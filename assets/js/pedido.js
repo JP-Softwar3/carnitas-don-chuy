@@ -711,6 +711,9 @@
   } else if (h.startsWith('#pedido=') && h.length > 8) go('track', { ...at, p: { code: decodeURIComponent(h.slice(8)) } });
 
   // Datos nuevos del servidor (la página abrió con los guardados): se actualiza sin recargar
+  // Al volver a la app (o cada minuto en el inicio) se revisa si el negocio cambió algo: portada, menú, horario
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) window.SB?.refresh?.(); });
+  setInterval(() => { if (!document.hidden && (cur === 'home' || cur === 'menu')) window.SB?.refresh?.(); }, 60000);
   window.addEventListener('sb:boot', (e) => {
     applyBoot(e.detail);
     if (cur === 'home' || cur === 'menu') go(cur, { push: false, instant: true });

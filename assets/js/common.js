@@ -134,9 +134,13 @@
       box.className = 'toasts';
       document.body.appendChild(box);
     }
+    // El mismo aviso no se amontona: el nuevo reemplaza al anterior; y nunca hay más de 3 a la vez
+    [...box.children].forEach((x) => { if (x.dataset.msg === msg) x.remove(); });
+    while (box.children.length >= 3) box.firstElementChild.remove();
     const ic = { ok: 'check', error: 'x', accent: 'calendar-plus', info: 'info' }[type] || 'info';
     const el = document.createElement('div');
     el.className = 'toast ' + type;
+    el.dataset.msg = msg;
     el.setAttribute('role', type === 'error' ? 'alert' : 'status');
     el.innerHTML = `${icon(ic, 16)}<span class="msg">${esc(msg)}</span>`;
     if (!action) el.style.paddingRight = '16px';
@@ -566,7 +570,8 @@
   }
   function heroHTML(L, { tag, state, off, logo }) {
     const at = (o) => `left:${o.x}%;top:${o.y}%`;
-    return `<h1 class="hx hx-title" data-hx="title" style="${at(L.title)}">${tag}</h1>`
+    const tc = /^#[0-9a-f]{6}$/i.test(L.title.color || '') ? `;color:${L.title.color}` : '';
+    return `<h1 class="hx hx-title" data-hx="title" style="${at(L.title)}${tc}">${tag}</h1>`
       + `<img class="hx hero-logo" data-hx="logo" src="${logo}" alt="" style="${at(L.logo)};width:${L.logo.size}cqw" ${L.logo.show ? '' : 'hidden'}>`;
   }
 

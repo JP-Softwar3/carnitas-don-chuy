@@ -1802,3 +1802,31 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .open-line { font-size: 12.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .open-line.on { color: #15803d; }
 .hero.hero-free h1.hx-title { max-width: 60cqw; font-size: 9.4cqw; line-height: 1.02; }
+/* Arrastres ligeros: sin sombras de filtro que se recalculan a cada movimiento */
+.hero-sim { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hero-sim .hx-drag { filter: none; will-change: transform; }
+.hero-sim .hx-title.hx-drag { text-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+#menuList .pcard.dragging { transition: none; transform: none; box-shadow: 0 18px 40px rgba(0, 0, 0, .22); opacity: 1; }
+#menuList .drag-hole { transition: none; }
+/* Recorte: la copia de trabajo se mueve sólo con transformaciones y nunca se sale del cuadro */
+.crop-stage { overflow: hidden; }
+.crop-frame { contain: paint; isolation: isolate; }
+.crop-frame .crop-pic { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; will-change: transform; transform-origin: center; }
+/* Mientras se sube la portada: una barrita discreta arriba, la vista ya muestra la foto nueva */
+.hero-sim.saving::after { content: ""; position: absolute; left: 0; top: 0; z-index: 6; height: 3px; width: 100%; background: linear-gradient(90deg, transparent, #fff, transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: saving-bar 1s linear infinite; }
+@keyframes saving-bar { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+/* La tarjeta de la portada nunca se ensancha más que la pantalla */
+.card.panel.form { min-width: 0; }
+.card.panel.form > * { min-width: 0; max-width: 100%; }
+.hero-sim ~ .chips { flex-wrap: wrap; }
+/* Colores del texto de la portada */
+.tcolors { display: flex; flex-wrap: wrap; gap: 10px; }
+.tcolor { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--c, #fff); color: var(--text-2); cursor: pointer; transition: box-shadow .15s ease; }
+.tcolor.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--text); }
+.tcolor-any { background: conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #a855f7, #ef4444); color: #fff; }
+.tcolor-any input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+/* Botones de la portada: dos columnas iguales; con imagen, "Restaurar" ocupa todo el renglón de abajo */
+.hero-sim ~ .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hero-sim ~ .chips .btn { width: 100%; justify-content: center; padding: 0 8px; font-size: 13px; height: 38px; }
+.hero-sim ~ .chips .btn[hidden] { display: none; }
+.hero-sim ~ .chips.three [data-heroreset] { grid-column: 1 / -1; }
