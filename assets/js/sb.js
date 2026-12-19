@@ -53,6 +53,11 @@
   const BOOT_KEY = 'donchuy.boot.menu';
   const readBoot = () => { try { return JSON.parse(localStorage.getItem(BOOT_KEY)); } catch { return null; } };
   const saveBoot = (b) => { try { localStorage.setItem(BOOT_KEY, JSON.stringify(b)); } catch { /* sin espacio */ } };
+  // Panel: copia de lo último que se cargó (de ese usuario) para abrir al instante; se borra al salir
+  const PKEY = 'donchuy.boot.panel';
+  const readPanel = () => { try { const v = JSON.parse(localStorage.getItem(PKEY)); return v && v.user && v.user === lastUser() ? v.boot : null; } catch { return null; } };
+  const savePanel = (b) => { try { localStorage.setItem(PKEY, JSON.stringify({ user: lastUser(), boot: b })); } catch { /* sin espacio */ } };
+  const panelUrl = () => { try { return new URL('./', location.href).href; } catch { return location.href.replace(/admin(\.html)?([?#].*)?$/, ''); } };
 
   window.fetch = async (input, opts = {}) => {
     const url = typeof input === 'string' ? input : input.url;
@@ -72,6 +77,7 @@
       (async () => {
         try { await Promise.race([window.UI?.pushUnsubscribe?.(), new Promise((r) => setTimeout(r, 2500))]); } catch { /* se borra solo al vencer */ }
         setSession(null);
+        try { localStorage.removeItem(PKEY); } catch { /* sin almacenamiento */ }
         location.href = './';
       })();
       return;
@@ -216,6 +222,25 @@
       loading(kind);
       let boot = null;
       let msg = '';
+      // Panel: si hay copia guardada de este usuario, se abre con ella al momento y se actualiza en cuanto contesta el servidor
+      const instantPanel = async () => {
+        const saved = readPanel();
+        if (!saved?.settings) return false;
+        saved.menuUrl = panelUrl();
+        window.PANEL_BOOT = saved;
+        const fresh = early || callJson('boot/panel');
+        early = null;
+        for (;;) { try { await loadScripts(scripts); break; } catch (ex) { await retry(ex.message); } }
+        clearScreen();
+        window.SB_DONE?.();
+        fresh.then((b) => {
+          b.menuUrl = panelUrl();
+          savePanel(b);
+          window.dispatchEvent(new CustomEvent('sb:panel', { detail: b }));
+        }).catch((ex) => { if (ex.status === 401 || ex.status === 403) this.relogin(ex.message); });
+        return true;
+      };
+      if (kind === 'panel' && getSession() && (await instantPanel())) return;
       for (;;) {
         try {
           if (kind === 'panel' && !getSession()) {
@@ -223,6 +248,7 @@
             const st = await callJson('auth/status');
             if (st.needsSetup) await setupForm(); else await loginForm(msg);
             loading(kind);
+            if (await instantPanel()) return;
           }
           boot = await (early || callJson('boot/' + kind));
           early = null;
@@ -234,7 +260,8 @@
         }
       }
       if (kind === 'panel') {
-        try { boot.menuUrl = new URL('./', location.href).href; } catch { boot.menuUrl = location.href.replace(/admin(\.html)?([?#].*)?$/, ''); }
+        boot.menuUrl = panelUrl();
+        savePanel(boot);
         window.PANEL_BOOT = boot;
       } else {
         saveBoot(boot);

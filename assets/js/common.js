@@ -149,8 +149,7 @@
       if (el._gone) return;
       el._gone = true;
       if (reduceMotion) { el.remove(); return; }
-      const { open, shut } = boxKeys(el);
-      el.animate([{ ...open, opacity: 1, transform: 'none' }, { ...open, opacity: 0, transform: 'translateY(10px) scale(.96)', offset: 0.5 }, { ...shut, opacity: 0, transform: 'translateY(10px) scale(.96)', minHeight: '0px' }], { duration: 380, easing: FX_IN, fill: 'forwards' }).onfinish = () => el.remove();
+      el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(12px) scale(.94)' }], { duration: 200, easing: FX_IN, fill: 'forwards' }).onfinish = () => flipKids(box, () => el.remove(), el);
     };
     el._dismiss = dismiss;
     if (action) {
@@ -160,9 +159,22 @@
       b.addEventListener('click', () => { dismiss(); action.run(); });
       el.appendChild(b);
     }
-    box.appendChild(el);
-    if (!reduceMotion) { const { open, shut } = boxKeys(el); el.animate([{ ...shut, opacity: 0, transform: 'translateY(10px) scale(.96)', minHeight: '0px' }, { ...open, opacity: 0, transform: 'translateY(10px) scale(.96)', offset: 0.4 }, { ...open, opacity: 1, transform: 'none' }], { duration: 360, easing: FX_OUT }); }
+    flipKids(box, () => box.appendChild(el), el);
+    if (!reduceMotion) el.animate([{ opacity: 0, transform: 'translateY(12px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: FX_OUT });
     setTimeout(dismiss, ms);
+  }
+
+  // ---------- Mientras hay una hoja o ventana abierta, lo de atrás no se mueve (también en iPhone) ----------
+  let lockN = 0, lockY = 0;
+  function lockScroll() {
+    if (lockN++ > 0) return;
+    lockY = scrollY;
+    Object.assign(document.body.style, { position: 'fixed', top: -lockY + 'px', left: '0', right: '0', width: '100%', overflow: 'hidden' });
+  }
+  function unlockScroll() {
+    if (lockN === 0 || --lockN > 0) return;
+    Object.assign(document.body.style, { position: '', top: '', left: '', right: '', width: '', overflow: '' });
+    scrollTo(0, lockY);
   }
 
   // ---------- Ventanas (modal y panel lateral) ----------
@@ -181,6 +193,7 @@
          </div>`;
     document.body.appendChild(wrap);
     openCount++;
+    lockScroll();
     const prevFocus = document.activeElement;
     requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
 
@@ -192,6 +205,7 @@
         if (closed) return;
         closed = true;
         openCount--;
+        unlockScroll();
         document.removeEventListener('keydown', onKey);
         wrap.classList.remove('open');
         // Se quita hasta que termina de bajar (igual que subió, pero al revés)
@@ -545,70 +559,78 @@
     `<a class="btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener" ${attrs}>${WA} ${esc(label)}</a>`;
 
   // ---------- Aparecer, desaparecer y cambiar contenido: siempre lo mismo y al revés ----------
-  // Aparecer: primero se abre el espacio y luego el contenido hace "pop".
-  // Desaparecer: el contenido se encoge y se desvanece, y luego el espacio se cierra (lo de abajo sube suave).
+  // Sólo se animan movimiento y transparencia (los hace la tarjeta de video: fluido a la frecuencia de la pantalla).
+  // Cuando algo aparece o se va, lo de alrededor se desliza a su nuevo lugar (FLIP), nunca se anima una altura.
   const FX_OUT = 'cubic-bezier(.2, .8, .2, 1)', FX_IN = 'cubic-bezier(.4, 0, .2, 1)';
-  const gapOf = (el) => {
-    const p = el.parentElement;
-    if (!p) return 0;
-    const cs = getComputedStyle(p);
-    const col = cs.display.includes('grid') || (cs.display.includes('flex') && cs.flexDirection.startsWith('column'));
-    return col ? parseFloat(cs.rowGap) || 0 : 0;
-  };
-  function boxKeys(el) {
-    const cs = getComputedStyle(el), h = el.offsetHeight, g = gapOf(el);
-    const open = { height: h + 'px', marginTop: cs.marginTop, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, overflow: 'hidden' };
-    const shut = { height: '0px', marginTop: (parseFloat(cs.marginTop) - g) + 'px', paddingTop: '0px', paddingBottom: '0px', overflow: 'hidden' };
-    return { open, shut };
+  const fkey = (el) => el.dataset?.oid || el.dataset?.cid || el.dataset?.pid || el.dataset?.fk || null;
+  /** Mide, cambia y desliza a los hermanos desde donde estaban hasta donde quedaron. */
+  function flipKids(parent, mutate, skip = null) {
+    if (!parent || reduceMotion) { mutate(); return; }
+    const byEl = new Map(), byKey = new Map();
+    [...parent.children].forEach((c) => {
+      if (c === skip || c.hidden) return;
+      const r = c.getBoundingClientRect();
+      byEl.set(c, r);
+      const k = fkey(c);
+      if (k) byKey.set(k, r);
+    });
+    mutate();
+    [...parent.children].forEach((c) => {
+      if (c === skip || c.hidden) return;
+      const a = byEl.get(c) || byKey.get(fkey(c));
+      if (!a) return;
+      const b = c.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) > .5 || Math.abs(dy) > .5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 380, easing: FX_OUT });
+    });
   }
   function show(el) {
     if (!el) return;
     const was = el.hidden || el._hiding;
     el._fx?.cancel();
     el._hiding = false;
-    el.hidden = false;
-    if (!was || reduceMotion || !el.offsetParent) return;
-    const { open, shut } = boxKeys(el);
-    el._fx = el.animate([{ ...shut, opacity: 0, transform: 'scale(.96)' }, { ...open, opacity: 0, transform: 'scale(.96)', offset: 0.45 }, { ...open, opacity: 1, transform: 'none' }], { duration: 340, easing: FX_OUT });
+    if (!was || reduceMotion) { el.hidden = false; return; }
+    flipKids(el.parentElement, () => { el.hidden = false; }, el);
+    if (el.offsetParent) el._fx = el.animate([{ opacity: 0, transform: 'translateY(-6px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: FX_OUT });
   }
   function hide(el, done) {
     if (!el || el.hidden || el._hiding) { done?.(); return; }
     if (reduceMotion || !el.offsetParent) { el.hidden = true; done?.(); return; }
     el._fx?.cancel();
     el._hiding = true;
-    const { open, shut } = boxKeys(el);
-    el._fx = el.animate([{ ...open, opacity: 1, transform: 'none' }, { ...open, opacity: 0, transform: 'scale(.96)', offset: 0.45 }, { ...shut, opacity: 0, transform: 'scale(.96)' }], { duration: 320, easing: FX_IN, fill: 'forwards' });
-    el._fx.onfinish = () => { el.hidden = true; el._hiding = false; el._fx.cancel(); done?.(); };
+    const fx = el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px) scale(.96)' }], { duration: 180, easing: FX_IN, fill: 'forwards' });
+    el._fx = fx;
+    fx.onfinish = () => {
+      if (el._fx !== fx) return;
+      flipKids(el.parentElement, () => { el.hidden = true; }, el);
+      el._hiding = false;
+      fx.cancel();
+      done?.();
+    };
   }
   const showIf = (el, on) => (on ? show(el) : hide(el));
-  /** Quitar algo de una lista: pop hacia afuera y lo de abajo se recorre hacia arriba. */
-  function leave(el, done, { dx = 0 } = {}) {
+  /** Quitar algo de una lista: hace pop hacia afuera y los de abajo suben deslizándose. */
+  function leave(el, done) {
     if (!el || reduceMotion || !el.offsetParent) { done?.(); return; }
     el.style.pointerEvents = 'none';
-    const { open, shut } = boxKeys(el);
-    const out = `translateX(${dx}px) scale(.94)`;
-    el.animate([{ ...open, opacity: 1, transform: 'none' }, { ...open, opacity: 0, transform: out, offset: 0.45 }, { ...shut, opacity: 0, transform: out, borderTopWidth: '0px', borderBottomWidth: '0px' }], { duration: 440, easing: FX_IN, fill: 'forwards' })
-      .onfinish = () => done?.();
+    const parent = el.parentElement;
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 200, easing: FX_IN, fill: 'forwards' })
+      .onfinish = () => flipKids(parent, () => { el.style.display = 'none'; done?.(); }, el);
   }
   /** Entrada en cascada: cada cosa hace pop un poquito después de la anterior. */
   function popIn(els, { step = 28, max = 14 } = {}) {
     if (reduceMotion) return;
     [...els].slice(0, max).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(10px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * step, easing: FX_OUT, fill: 'backwards' }));
   }
-  /** Cambiar el contenido de una caja: lo de antes sale, la altura se ajusta suave y lo nuevo entra en cascada. */
+  /** Cambiar el contenido de una caja: lo de antes se desvanece y lo nuevo entra en cascada. */
   function swap(box, render, sel = ':scope > *') {
     if (!box || reduceMotion) { render(); return; }
     const token = {};
     box._swap = token;
-    box._hgt?.cancel();
-    const h0 = box.offsetHeight;
     [...box.querySelectorAll(sel)].slice(0, 14).forEach((o) => o.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 120, easing: 'ease-in', fill: 'forwards' }));
     setTimeout(() => {
       if (box._swap !== token) return;
-      box.querySelectorAll(sel).forEach((o) => o.getAnimations().forEach((a) => a.cancel()));
       render();
-      const h1 = box.offsetHeight;
-      if (Math.abs(h1 - h0) > 1) box._hgt = box.animate([{ height: h0 + 'px', overflow: 'hidden' }, { height: h1 + 'px', overflow: 'hidden' }], { duration: 320, easing: FX_OUT });
       popIn(box.querySelectorAll(sel));
     }, 120);
   }
@@ -652,7 +674,6 @@
       if (Math.abs(dx) > .5 || Math.abs(dy) > .5) c._ff = c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: FX_OUT });
     });
     entering.forEach((c, i) => { c._ff = c.animate([{ opacity: 0, transform: 'scale(.82)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 90 + Math.min(i, 10) * 35, easing: FX_OUT, fill: 'backwards' }); });
-    if (Math.abs(h1 - h0) > 1) grid._h = grid.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: FX_OUT });
   }
   // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
   const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .nav-item, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
@@ -697,7 +718,7 @@
 
   window.UI = {    WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, lockScroll, unlockScroll, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

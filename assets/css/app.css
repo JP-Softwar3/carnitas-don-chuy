@@ -1883,3 +1883,7 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 #menuList > .msec-add, #menuList > .msec-empty { margin-top: 10px; }
 .cpill { transition: background-color .22s ease, border-color .22s ease, color .22s ease; }
 .cpill .cpill-ph { transition: background-color .22s ease, color .22s ease; }
+/* Las hojas se desplazan por dentro sin arrastrar la página de atrás */
+.modal-body, .drawer { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.overlay { touch-action: none; }
+.overlay .modal, .overlay .drawer { touch-action: pan-y; }

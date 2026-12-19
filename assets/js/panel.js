@@ -759,6 +759,7 @@
             <div class="row2"><button class="btn btn-xl" type="button" data-cx>Cancelar</button><button class="btn btn-primary btn-xl" type="button" data-cok>${icon('crop', 16)} Usar foto</button></div>
           </div>`;
         document.body.appendChild(wrap);
+        UI.lockScroll();
         requestAnimationFrame(() => wrap.classList.add('open'));
         const frame = $('.crop-frame', wrap), zoomEl = $('input', wrap);
         work.className = 'crop-pic';
@@ -827,6 +828,7 @@
         zoomEl.addEventListener('input', () => setZoom(+zoomEl.value));
         const close = (val) => {
           removeEventListener('resize', layout);
+          UI.unlockScroll();
           cancelAnimationFrame(raf);
           wrap.classList.remove('open');
           setTimeout(() => wrap.remove(), 280);
@@ -1453,6 +1455,18 @@
   // La app siempre abre en Pedidos; el historial de hoy se carga en segundo plano para que ya esté listo
   try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sin historial */ }
   setTimeout(() => fetchArchive(BOOT.today).catch(() => {}), 1200);
+  // Se abrió con la copia guardada: en cuanto llegan los datos del servidor se pone al día sin recargar
+  window.addEventListener('sb:panel', (e) => {
+    const b = e.detail;
+    Object.assign(BOOT, { open: b.open, today: b.today, week: b.week, last_id: b.last_id, user: b.user });
+    state.settings = b.settings;
+    state.week = b.week;
+    state.orders = b.active || [];
+    state.lastId = Math.max(state.lastId, b.last_id || 0);
+    renderOrders();
+    if (!drag) { state.products = b.products; if (state.section === 'menu') renderMenu(); }
+    $('#homeDate').textContent = dayLong(BOOT.today);
+  });
   state.push = false;
   if (UI.notifyOn() && UI.pushSupported()) UI.pushSubscribe().then((ok) => { state.push = !!ok; }).catch(() => { state.push = false; });
 })();
