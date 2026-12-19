@@ -612,6 +612,48 @@
       popIn(box.querySelectorAll(sel));
     }, 120);
   }
+  /**
+   * Filtrar tarjetas sin volver a dibujar nada, como cartas sobre la mesa: las que no van se encogen
+   * y se van desde donde estaban, las que se quedan se deslizan a su nuevo lugar y las que llegan hacen pop.
+   */
+  function filterCards(grid, keep, sel = ':scope > *') {
+    const cards = [...grid.querySelectorAll(sel)];
+    if (reduceMotion) { cards.forEach((c) => { c.hidden = !keep(c); }); return; }
+    const gr = grid.getBoundingClientRect();
+    const h0 = grid.offsetHeight;
+    const before = new Map(cards.filter((c) => !c.hidden).map((c) => [c, c.getBoundingClientRect()]));
+    cards.forEach((c) => {
+      if (c._fo) c.removeAttribute('style');
+      c._fo = null;
+      c.getAnimations().forEach((a) => a.cancel());
+    });
+    grid._h?.cancel();
+    const leaving = [], staying = [], entering = [];
+    cards.forEach((c) => {
+      const k = !!keep(c), was = before.has(c);
+      if (k && !was) entering.push(c); else if (k) staying.push(c); else if (was) leaving.push(c);
+      c.hidden = !k;
+    });
+    // Las que se van se quedan flotando donde estaban mientras desaparecen
+    leaving.forEach((c) => {
+      const r = before.get(c);
+      c.hidden = false;
+      Object.assign(c.style, { position: 'absolute', left: r.left - gr.left + 'px', top: r.top - gr.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', zIndex: '0' });
+    });
+    const h1 = grid.offsetHeight;
+    leaving.forEach((c) => {
+      c._fo = c.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.82)' }], { duration: 220, easing: FX_IN, fill: 'forwards' });
+      const fo = c._fo;
+      fo.onfinish = () => { if (c._fo !== fo) return; c._fo = null; c.hidden = true; c.removeAttribute('style'); fo.cancel(); };
+    });
+    staying.forEach((c) => {
+      const a = before.get(c), b = c.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (Math.abs(dx) > .5 || Math.abs(dy) > .5) c._ff = c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: FX_OUT });
+    });
+    entering.forEach((c, i) => { c._ff = c.animate([{ opacity: 0, transform: 'scale(.82)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 90 + Math.min(i, 10) * 35, easing: FX_OUT, fill: 'backwards' }); });
+    if (Math.abs(h1 - h0) > 1) grid._h = grid.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: FX_OUT });
+  }
   // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
   const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .nav-item, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
   let pressedEl = null;
@@ -655,7 +697,7 @@
 
   window.UI = {    WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

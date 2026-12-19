@@ -247,19 +247,15 @@
         <span class="cpill-ph">${img}</span><span>${esc(label)}</span></button>`;
     return `<div class="cpills" role="group" aria-label="Categorías">${one('', 'Todo', LOGO('cpill-logo'))}${c.map((n) => one(n, n, sp[n] ? `<img src="${esc(sp[n])}" alt="" loading="lazy">` : icon('utensils', 15))).join('')}</div>`;
   }
-  const menuList = (ordering) => `<div class="mgrid ${view}">${P.filter((p) => !cat || p.category === cat).map((p) => item(p, ordering)).join('')}</div>`;
+  const menuList = (ordering) => `<div class="mgrid ${view}" data-cards>${P.map((p) => item(p, ordering).replace(/^<(div|button) /, (m0) => `${m0}data-pc="${esc(p.category || '')}" ${cat && p.category !== cat ? 'hidden ' : ''}`)).join('')}</div>`;
   function setCat(btn) {
     const name = btn.dataset.cat;
     if (name === cat) return;
-    const group = btn.closest('.cpills'), from = $('.cpill.on', group);
     cat = name;
-    $$('.cpill', group).forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-    UI.slidePill(group, from, btn);
-    const r = btn.getBoundingClientRect(), g = group.getBoundingClientRect();
-    group.scrollBy({ left: r.left + r.width / 2 - (g.left + g.width / 2), behavior: UI.reduceMotion ? 'auto' : 'smooth' });
-    const box = cur === 'order' ? $('[data-qbox]') : $('[data-menu]');
-    if (!box) return;
-    UI.swap(box, () => { box.innerHTML = menuList(cur === 'order'); }, '.mi');
+    // Las píldoras no se mueven: sólo cambia cuál está marcada
+    $$('.cpill', btn.closest('.cpills')).forEach((b) => { b.classList.toggle('on', b === btn); b.setAttribute('aria-pressed', String(b === btn)); });
+    const grid = $(cur === 'order' ? '[data-qbox] [data-cards]' : '[data-menu] [data-cards]');
+    if (grid) UI.filterCards(grid, (c) => !cat || c.dataset.pc === cat);
   }
   function renderMenu(el) {
     el.innerHTML = `${topbar('Menú', S.shop_name, 'chevron-left')}

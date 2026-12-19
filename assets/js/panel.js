@@ -125,8 +125,9 @@
       + `<span class="t"><b>${esc(c.name)}</b><small>#${esc(c.code)} · ${money(c.total)} · ${c.by === 'cliente' ? 'lo canceló el cliente' : 'cancelado aquí'}</small></span>`
       + `<button class="icon-btn sm" type="button" data-dismiss="${c.id}" aria-label="Quitar">${icon('x', 15)}</button></div>`).join('');
     box.innerHTML = gone + (list.length ? list.map(orderCard).join('')
-      : state.orders.length ? `<div class="empty-state">${icon('bag', 28)}<b>Nada en ${esc(FILTERS.find((x) => x[0] === ofilter)[1].toLowerCase())}</b><small>Aquí aparecen cuando cambien a ese estado.</small></div>`
-      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Los entregados se van al Historial.</small></div>`);
+      : state.orders.length ? `<div class="empty-state">${icon('bag', 28)}<b>Nada en ${esc(FILTERS.find((x) => x[0] === ofilter)[1].toLowerCase())}</b><small>Aquí aparecen cuando cambien a ese estado.</small><button class="btn btn-primary" type="button" data-neworder>${icon('plus', 16)} Crear pedido</button></div>`
+      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Si te llaman por teléfono, captúralo aquí.</small><button class="btn btn-primary" type="button" data-neworder>${icon('plus', 16)} Crear pedido</button></div>`);
+    UI.showIf($('#newOrderFab'), list.length > 0);
     const badge = $('#navBadge');
     const nuevos = state.orders.filter((o) => o.status === 'nuevo').length;
     badge.hidden = !nuevos;
@@ -222,6 +223,112 @@
   }
 
   // =====================================================================
+  //  Pedido manual (por teléfono o en mostrador): sube una hoja para capturarlo
+  // =====================================================================
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-neworder]')) openNewOrder(); });
+  function openNewOrder() {
+    const s = state.settings;
+    const prods = state.products.filter((p) => p.available);
+    const cart = {};
+    let kind = 'recoger';
+    const m = UI.overlay({
+      title: 'Nuevo pedido',
+      className: 'neworder-sheet',
+      body: `<form class="no-form" novalidate>
+        <div class="no-list">${prods.map((p) => `<div class="no-row" data-nid="${p.id}">
+            <span class="t"><b>${esc(p.name)}</b><small>${money(p.price)}${p.unit ? ` / ${esc(p.unit)}` : ''}</small></span>
+            <span class="stepper"><button class="icon-btn sm" type="button" data-ndec="${p.id}" aria-label="Quitar uno" hidden>${icon('minus', 16)}</button>
+              <b class="qn" hidden>0</b>
+              <button class="icon-btn sm plus" type="button" data-ninc="${p.id}" aria-label="Agregar uno">${icon('plus', 16)}</button></span></div>`).join('') || '<p class="field-note">No hay productos disponibles.</p>'}</div>
+        <div class="seg svc-seg no-kind" role="group" aria-label="Entrega">
+          <button type="button" class="on" data-nkind="recoger">${icon('store', 15)} Para recoger</button>
+          <button type="button" data-nkind="domicilio">${icon('moto', 15)} Envío a domicilio</button></div>
+        <div class="no-addr" hidden>
+          <label class="field"><span>Dirección</span><input name="address" maxlength="200" placeholder="Calle, número y colonia"></label>
+          <label class="field"><span>Referencias <small>(opcional)</small></span><input name="address_ref" maxlength="200" placeholder="Ej. casa azul, frente a la tienda"></label>
+          <label class="field"><span>Costo de envío</span><input name="delivery_fee" inputmode="decimal" value="${esc(s.delivery_fee)}" placeholder="Por confirmar"></label>
+        </div>
+        <label class="field"><span>Nombre</span><input name="name" maxlength="80" autocomplete="off" placeholder="Nombre del cliente"></label>
+        <label class="field"><span>Teléfono <small>(opcional)</small></span><input name="phone" inputmode="tel" maxlength="15" autocomplete="off" placeholder="10 dígitos"></label>
+        <label class="field"><span>Notas <small>(opcional)</small></span><input name="notes" maxlength="300" placeholder="Ej. sin cebolla"></label>
+      </form>`,
+      footer: `<span class="no-total" data-ntotal>$0</span><span class="spacer"></span><button class="btn btn-primary" type="button" data-ncreate disabled>${icon('check', 16)} Crear pedido</button>`,
+    });
+    const el = m.el, f = $('form', el);
+    const total = () => prods.reduce((t, p) => t + (cart[p.id] || 0) * p.price, 0);
+    const sync = () => {
+      const n = Object.values(cart).reduce((a, b) => a + b, 0);
+      const fee = kind === 'domicilio' && f.delivery_fee.value.trim() !== '' ? +f.delivery_fee.value || 0 : 0;
+      const tv = $('[data-ntotal]', el), txt = money(total() + fee) + (kind === 'domicilio' && f.delivery_fee.value.trim() === '' ? ' + envío' : '');
+      if (tv.textContent !== txt) { tv.textContent = txt; if (!reduceMotion) tv.animate([{ scale: '1.12' }, { scale: '1' }], { duration: 240, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
+      $('[data-ncreate]', el).disabled = !n || (kind === 'domicilio' && f.address.value.trim().length < 3);
+    };
+    el.addEventListener('click', (e) => {
+      const inc = e.target.closest('[data-ninc]'), dec = e.target.closest('[data-ndec]');
+      if (inc || dec) {
+        const id = +(inc || dec).dataset[inc ? 'ninc' : 'ndec'];
+        cart[id] = Math.max(0, Math.min(99, (cart[id] || 0) + (inc ? 1 : -1)));
+        stepFx($(`[data-nid="${id}"]`, el), cart[id]);
+        return sync();
+      }
+      const k = e.target.closest('[data-nkind]');
+      if (k && k.dataset.nkind !== kind) {
+        const from = $('[data-nkind].on', el);
+        kind = k.dataset.nkind;
+        UI.slidePill(k.parentElement, from, k);
+        UI.showIf($('.no-addr', el), kind === 'domicilio');
+        return sync();
+      }
+      if (e.target.closest('[data-ncreate]')) create();
+    });
+    f.addEventListener('input', (e) => {
+      if (e.target.name === 'phone') e.target.value = digits(e.target.value).slice(0, 15);
+      if (e.target.name === 'delivery_fee') e.target.value = e.target.value.replace(/[^\d.]/g, '');
+      sync();
+    });
+    f.addEventListener('submit', (e) => e.preventDefault());
+    async function create() {
+      const btn = $('[data-ncreate]', el);
+      btn.disabled = true;
+      btn.textContent = 'Creando…';
+      try {
+        const r = await api('/api/admin/orders/new', { body: {
+          items: Object.entries(cart).filter(([, q]) => q > 0).map(([id, qty]) => ({ id: +id, qty })), kind,
+          address: f.address.value.trim(), address_ref: f.address_ref.value.trim(), delivery_fee: f.delivery_fee.value.trim(),
+          name: f.name.value.trim(), phone: f.phone.value.trim(), notes: f.notes.value.trim(),
+        } });
+        const o = r.order;
+        state.orders.push(o);
+        state.lastId = Math.max(state.lastId, o.id);
+        state.handled.delete(o.id);
+        m.close();
+        const switchTo = ofilter !== 'nuevo';
+        if (switchTo) { const bar = $('#ordersFilter'); const from = $('[data-of].on', bar), to = $('[data-of="nuevo"]', bar); ofilter = 'nuevo'; UI.slidePill(bar, from, to); }
+        renderOrders();
+        $(`#ordersList [data-oid="${o.id}"]`)?.classList.add('is-new');
+        toast(`Pedido de ${o.name} creado`);
+      } catch (err) { toast(err.message, 'error', 5000); btn.disabled = false; btn.innerHTML = `${icon('check', 16)} Crear pedido`; }
+    }
+  }
+  /** − n + de la hoja de pedido: el "−" y el número aparecen con pop y se van al revés. */
+  function stepFx(row, q) {
+    const dec = $('[data-ndec]', row), qn = $('.qn', row);
+    const appear = q > 0 && qn.hidden, vanish = q === 0 && !qn.hidden;
+    row.classList.toggle('on', q > 0);
+    const E = 'cubic-bezier(.2, .8, .2, 1)';
+    if (appear) {
+      dec.hidden = false; qn.hidden = false; qn.textContent = q;
+      if (!reduceMotion) [dec, qn].forEach((x, i) => x.animate([{ scale: '.4', opacity: 0 }, { scale: '1.1', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 300, delay: i * 40, easing: E, fill: 'backwards' }));
+    } else if (vanish) {
+      if (reduceMotion) { dec.hidden = true; qn.hidden = true; return; }
+      const outs = [qn, dec].map((x, i) => x.animate([{ scale: '1', opacity: 1 }, { scale: '.4', opacity: 0 }], { duration: 200, delay: i * 40, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }));
+      outs[1].onfinish = () => { if (row.classList.contains('on')) return; outs.forEach((a) => a.cancel()); dec.hidden = true; qn.hidden = true; };
+    } else {
+      qn.textContent = q;
+      if (!reduceMotion) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
+    }
+  }
+  // =====================================================================
   //  Menú
   // =====================================================================
   const ph = (p) => `<span class="mph">${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : icon('utensils', 20)}</span>`;
@@ -241,38 +348,44 @@
   let pcat = '';
   const secPhotos = () => { try { return JSON.parse(state.settings.section_photos || '{}') || {}; } catch { return {}; } };
   const secPh = (name, sp = secPhotos()) => (sp[name] ? `<img src="${esc(sp[name])}" alt="" loading="lazy">` : icon('utensils', 15));
+  // Igual que lo ve el cliente: todos los productos juntos en casillas; las píldoras filtran sin volver a dibujar
   function renderMenu() {
     const secs = sectionList();
     if (pcat && !secs.includes(pcat)) pcat = '';
     const sp = secPhotos();
     const pill = (name, label, img) => `<button type="button" class="cpill ${pcat === name ? 'on' : ''}" data-pcat="${esc(name)}"><span class="cpill-ph">${img}</span><span>${esc(label)}</span></button>`;
-    const pills = secs.length > 1 ? `<div class="cpills" role="group" aria-label="Secciones">${pill('', 'Todo', `<img class="cpill-logo" src="${UI.BASE}/assets/img/logo.webp" alt="">`)}${secs.map((s) => pill(s, s, secPh(s, sp))).join('')}</div>` : '';
-    const loose = state.products.filter((p) => !p.category);
-    const card = (p) => `<div class="mi pcard ${p.available ? '' : 'off'}" data-pid="${p.id}" data-edit="${p.id}" role="button" tabindex="0">${ph(p)}
+    const pills = secs.length ? `<div class="cpills" role="group" aria-label="Secciones">${pill('', 'Todo', `<img class="cpill-logo" src="${UI.BASE}/assets/img/logo.webp" alt="">`)}${secs.map((s) => pill(s, s, secPh(s, sp))).join('')}</div>` : '';
+    const card = (p) => `<div class="mi pcard ${p.available ? '' : 'off'}" data-pid="${p.id}" data-edit="${p.id}" data-pc="${esc(p.category || '')}" role="button" tabindex="0" ${pcat && p.category !== pcat ? 'hidden' : ''}>${ph(p)}
         <span class="t"><b>${esc(p.name)}</b>${p.description ? `<small class="d">${esc(p.description)}</small>` : ''}<span class="pr">${money(p.price)}${p.unit ? ` <small>/ ${esc(p.unit)}</small>` : ''}</span></span>
         ${p.available ? '' : '<span class="tag sold">Agotado</span>'}</div>`;
-    const block = (name, list, fixed) => `<section class="msec2" data-sec="${esc(name)}" ${pcat && pcat !== name ? 'hidden' : ''}>
-        <div class="mcat-row"><div class="mcat">${fixed ? 'Sin sección' : `<span class="mcat-ph">${secPh(name, sp)}</span>${esc(name)}`}</div>
-          ${fixed ? '' : `<button class="icon-btn sm" type="button" data-secmenu="${esc(name)}" aria-label="Opciones de ${esc(name)}">${icon('more-h', 16)}</button>`}</div>
-        <div class="mgrid ${view}" data-list="${esc(name)}">${list.map(card).join('')}</div>
-        ${list.length ? '' : '<p class="msec-empty">Sin productos todavía</p>'}
-        ${fixed ? '' : `<button class="msec-add" type="button" data-newp="${esc(name)}">${icon('plus', 15)} Agregar producto a ${esc(name)}</button>`}
-      </section>`;
-    $('#menuList').innerHTML = `<p class="menu-note">Mantén presionado un producto para moverlo</p>`
+    const none = pcat && !state.products.some((p) => p.category === pcat);
+    $('#menuList').innerHTML = `<div class="menu-head"><small class="menu-note">Mantén presionado un producto para moverlo</small>
+        <button class="mini-link sec-opts" type="button" data-secmenu="${esc(pcat)}" ${pcat ? '' : 'hidden'}>${icon('more-h', 16)} <span>Opciones</span></button></div>`
       + pills
-      + ((loose.length ? block('', loose, true) : '') + secs.map((s) => block(s, state.products.filter((p) => p.category === s), false)).join('')
-        || `<div class="empty-state">${icon('utensils', 28)}<b>Tu menú está vacío</b><small>Agrega una sección (por ejemplo "Carnitas") y luego sus productos con precio y foto.</small></div>`);
+      + (state.products.length
+        ? `<section class="msec-all" data-sec="__all"><div class="mgrid ${view}" data-list="__all" data-cards>${state.products.map(card).join('')}</div></section>`
+        : `<div class="empty-state">${icon('utensils', 28)}<b>Tu menú está vacío</b><small>Agrega una sección (por ejemplo "Carnitas") y luego sus productos con precio y foto.</small></div>`)
+      + `<p class="msec-empty" data-secempty ${none ? '' : 'hidden'}>Todavía no hay productos en esta sección.</p>`
+      + `<button class="msec-add" type="button" data-newp="${esc(pcat)}" ${pcat ? '' : 'hidden'}>${icon('plus', 15)} Agregar producto a <span>${esc(pcat)}</span></button>`;
   }
-  /** Guarda el orden que quedó en pantalla: productos con su sección y el orden de las secciones. */
+  /** Cambiar de sección: sólo se mueven las tarjetas (las píldoras se quedan quietas). */
+  function setPcat(name) {
+    if (name === pcat) return;
+    pcat = name;
+    $$('#menuList .cpill').forEach((b) => b.classList.toggle('on', b.dataset.pcat === pcat));
+    const grid = $('#menuList [data-cards]');
+    if (grid) UI.filterCards(grid, (c) => !pcat || c.dataset.pc === pcat);
+    const opt = $('#menuList [data-secmenu]'), add = $('#menuList [data-newp]');
+    if (pcat) { opt.dataset.secmenu = pcat; add.dataset.newp = pcat; $('span', add).textContent = pcat; }
+    UI.showIf(opt, !!pcat);
+    UI.showIf(add, !!pcat);
+    UI.showIf($('#menuList [data-secempty]'), !!pcat && !state.products.some((p) => p.category === pcat));
+  }  /** Guarda el orden que quedó en pantalla: productos con su sección y el orden de las secciones. */
   let saveSeq = 0;
   async function saveMenuOrder() {
-    const items = [], sections = [];
-    $$('#menuList [data-sec]').forEach((sec) => {
-      const name = sec.dataset.sec;
-      if (name) sections.push(name);
-      $$('.pcard', sec).forEach((el) => items.push({ id: +el.dataset.pid, category: name }));
-    });
     const byId = new Map(state.products.map((p) => [p.id, p]));
+    const sections = sectionList();
+    const items = $$('#menuList .pcard').map((el) => ({ id: +el.dataset.pid, category: byId.get(+el.dataset.pid)?.category || '' }));
     state.products = items.map((x, i) => Object.assign(byId.get(x.id), { category: x.category, sort: i + 1 }));
     state.settings.sections = JSON.stringify(sections);
     // Lo que se ve en pantalla ya es el orden nuevo: no se vuelve a pintar (así no parpadean las fotos)
@@ -294,7 +407,7 @@
   const docRect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height }; };
   const visibleCards = () => $$('#menuList .pcard').filter((k) => k !== drag?.el && k.offsetParent);
   function cacheRects() { drag.rects = new Map(visibleCards().map((c) => [c, docRect(c)])); }
-  const orderKey = () => $$('#menuList [data-sec]').map((s) => s.dataset.sec + ':' + $$('.pcard', s).map((c) => c.dataset.pid).join(',')).join('|');
+  const orderKey = () => $$('#menuList .pcard').map((c) => c.dataset.pid).join(',');
 
   function beginDrag(el, x, y) {
     const r = el.getBoundingClientRect();
@@ -331,7 +444,7 @@
     const list = sec && $('[data-list]', sec);
     if (!list) return null;
     const px = x + scrollX, py = y + scrollY;
-    const kids = $$('.pcard', list).filter((k) => k !== drag.el);
+    const kids = $$('.pcard', list).filter((k) => k !== drag.el && !k.hidden);
     const before = kids.find((k) => {
       const b = drag.rects.get(k);
       if (!b) return false;
@@ -343,7 +456,7 @@
     let n = drag.hole.nextElementSibling;
     while (n && n === drag.el) n = n.nextElementSibling;
     if (t.before) return n === t.before;
-    return drag.hole.parentNode === t.list && !$$('.pcard', t.list).some((k) => k !== drag.el && (drag.hole.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING));
+    return drag.hole.parentNode === t.list && !$$('.pcard', t.list).some((k) => k !== drag.el && !k.hidden && (drag.hole.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING));
   }
   function placeHole(t) {
     $('.msec-empty', t.sec)?.remove();
@@ -434,15 +547,15 @@
       if (!name) return;
       if (sectionList().includes(name)) return toast('Ya existe una sección con ese nombre.', 'error');
       state.settings.sections = JSON.stringify([...sectionList(), name]);
+      pcat = name; // queda elegida para agregarle productos
       renderMenu();
       saveMenuOrder();
       toast(`Sección "${name}" agregada`);
-      UI.popIn([$(`[data-sec="${CSS.escape(name)}"]`)].filter(Boolean));
-      $(`[data-sec="${CSS.escape(name)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      UI.popIn([$(`#menuList [data-pcat="${CSS.escape(name)}"]`)].filter(Boolean));
       return;
     }
     const np = e.target.closest('[data-newp]');
-    if (np) return openProduct(null, np.dataset.newp || '');
+    if (np) return openProduct(null, np.dataset.newp || pcat || '');
     const sm = e.target.closest('[data-secmenu]');
     if (sm) {
       const name = sm.dataset.secmenu;
@@ -452,6 +565,7 @@
         if (sectionList().includes(nn)) return toast('Ya existe una sección con ese nombre.', 'error');
         state.settings.sections = JSON.stringify(sectionList().map((s) => (s === name ? nn : s)));
         state.products.forEach((p) => { if (p.category === name) p.category = nn; });
+        if (pcat === name) pcat = nn;
         renderMenu();
         saveMenuOrder();
         if (secPhotos()[name]) api('/api/admin/section-photo', { body: { rename: { from: name, to: nn } } }).then((r) => { state.settings = r.settings; renderMenu(); }).catch(() => {});
@@ -495,14 +609,7 @@
       return;
     }
     const pc = e.target.closest('[data-pcat]');
-    if (pc) {
-      if (pc.dataset.pcat === pcat) return;
-      const group = pc.closest('.cpills'), from = $('.cpill.on', group);
-      pcat = pc.dataset.pcat;
-      UI.slidePill(group, from, pc);
-      UI.swap($('#menuList'), () => $$('#menuList [data-sec]').forEach((s) => { s.hidden = !!pcat && s.dataset.sec !== pcat; }), '[data-sec]:not([hidden])');
-      return;
-    }
+    if (pc) return setPcat(pc.dataset.pcat);
     const ed = e.target.closest('[data-edit]');
     if (ed && !justDragged) return openProduct(state.products.find((p) => p.id === +ed.dataset.edit));
   });

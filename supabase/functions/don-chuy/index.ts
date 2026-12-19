@@ -287,20 +287,21 @@ function newCode() {
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => abc[b % abc.length]).join('');
 }
 
-async function placeOrder(body) {
+// admin = pedido capturado en el panel (por teléfono o en mostrador): no depende del horario ni de los límites
+async function placeOrder(body, admin = false) {
   if (body.empresa) throw err('No se pudo enviar el pedido.', 400); // trampa para robots
   const s = await settings();
-  if (s.accepting !== '1') throw err('Por ahora no estamos recibiendo pedidos en línea. Llámanos, por favor.', 422);
-  if (!openNow(s)) throw err('Estamos cerrados en este momento. Haz tu pedido en nuestro horario.', 422);
+  if (!admin && s.accepting !== '1') throw err('Por ahora no estamos recibiendo pedidos en línea. Llámanos, por favor.', 422);
+  if (!admin && !openNow(s)) throw err('Estamos cerrados en este momento. Haz tu pedido en nuestro horario.', 422);
   const kind = body.kind === 'domicilio' ? 'domicilio' : 'recoger';
-  if (kind === 'domicilio' && s.delivery !== '1') throw err('Por ahora no tenemos servicio a domicilio. Puedes pasar a recogerlo.', 422);
-  const name = String(body.name || '').trim().slice(0, 80);
+  if (!admin && kind === 'domicilio' && s.delivery !== '1') throw err('Por ahora no tenemos servicio a domicilio. Puedes pasar a recogerlo.', 422);
+  const name = String(body.name || '').trim().slice(0, 80) || (admin ? 'Pedido por teléfono' : '');
   const phone = digits(body.phone);
   if (name.length < 2) throw err('Escribe tu nombre.', 422);
-  if (phone.length < 10) throw err('Escribe un teléfono válido (mínimo 10 dígitos).', 422);
+  if (admin ? phone.length > 0 && phone.length < 10 : phone.length < 10) throw err('Escribe un teléfono válido (mínimo 10 dígitos).', 422);
   const address = String(body.address || '').trim().slice(0, 200);
   const ref = String(body.address_ref || '').trim().slice(0, 200);
-  if (kind === 'domicilio' && address.length < 6) throw err('Escribe tu dirección completa (calle, número y colonia).', 422);
+  if (kind === 'domicilio' && address.length < (admin ? 3 : 6)) throw err('Escribe tu dirección completa (calle, número y colonia).', 422);
   const location = /^-?\d{1,2}\.\d+,-?\d{1,3}\.\d+$/.test(String(body.location || '')) ? String(body.location) : '';
 
   // Los precios siempre salen del menú guardado (nunca del teléfono)
@@ -314,11 +315,13 @@ async function placeOrder(body) {
   }
   if (!items.length) throw err('Tu pedido está vacío o algo ya no está disponible. Revisa el menú.', 422);
   const subtotal = money(items.reduce((t, x) => t + x.total, 0));
-  if (kind === 'domicilio' && +s.min_delivery > 0 && subtotal < +s.min_delivery) throw err(`El pedido mínimo a domicilio es de $${+s.min_delivery}.`, 422);
-  const fee = kind === 'domicilio' && s.delivery_fee !== '' ? money(+s.delivery_fee) : kind === 'domicilio' ? null : 0;
+  if (!admin && kind === 'domicilio' && +s.min_delivery > 0 && subtotal < +s.min_delivery) throw err(`El pedido mínimo a domicilio es de $${+s.min_delivery}.`, 422);
+  let fee = kind === 'domicilio' && s.delivery_fee !== '' ? money(+s.delivery_fee) : kind === 'domicilio' ? null : 0;
+  // En el panel se puede poner el envío de ese pedido (vacío = por confirmar)
+  if (admin && kind === 'domicilio' && body.delivery_fee !== undefined) fee = String(body.delivery_fee).trim() === '' ? null : Math.max(0, money(body.delivery_fee));
   const total = money(subtotal + (fee || 0));
   const [{ n }] = await sql`select count(*)::int as n from orders where phone = ${phone} and status in ('nuevo','preparando','listo','en_camino') and created_at > now() - interval '12 hours'`;
-  if (n >= 3) throw err('Ya tienes pedidos en curso con este teléfono. Si necesitas algo más, llámanos.', 422);
+  if (!admin && n >= 3) throw err('Ya tienes pedidos en curso con este teléfono. Si necesitas algo más, llámanos.', 422);
 
   let row;
   for (let i = 0; i < 5 && !row; i++) {
@@ -328,7 +331,7 @@ async function placeOrder(body) {
       on conflict (code) do nothing returning *`;
   }
   if (!row) throw err('No se pudo guardar el pedido. Intenta de nuevo.', 500);
-  const o = orderJson(row);
+  const o = orderJson(row, admin);
   const lines = items.map((x) => `${x.qty} ${x.name}`).join(', ');
   return {
     res: { ok: true, order: o, eta: kind === 'domicilio' ? s.eta_delivery : s.eta_pickup },
@@ -397,6 +400,10 @@ async function archive(day) {
 async function adminRoute(method, path, body, q, me) {
   if (method === 'GET' && path === 'admin/orders') return { ok: true, ...(await adminOrders()) };
   if (method === 'GET' && path === 'admin/archive') return archive(q.get('day'));
+  if (method === 'POST' && path === 'admin/orders/new') {
+    const { res } = await placeOrder(body, true);
+    return { ok: true, order: res.order };
+  }
   let m = path.match(/^admin\/orders\/(\d+)\/status$/);
   if (method === 'POST' && m) {
     const st = String(body.status || '');
