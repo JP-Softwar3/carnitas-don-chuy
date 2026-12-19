@@ -151,7 +151,7 @@
   function myOrders() { return readJSON(STORE_ORDERS, []).filter((o) => Date.now() - Date.parse(o.created_at) < 24 * 3600e3); }
   function renderHome(el) {
     const st = shopState();
-    const tag = esc(S.tagline || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+    const tag = esc(S.tagline ?? '').trim().replace(/,\s*/, ',<br>');
     const img = S.hero_image;
     const tip = !UI.app.standalone() && !readJSON(STORE_TIP, false);
     el.innerHTML = `
@@ -292,7 +292,7 @@
   }
   // ---------- Pedido en pasos ----------
   function newOrder(addId) {
-    od = { step: 0, cart: {}, kind: null, address: me.address || '', colonia: me.colonia || '', ref: me.ref || '', location: '', name: me.name || '', phone: me.phone || '', notes: '' };
+    od = { step: 0, cart: {}, kind: null, address: me.address || '', colonia: me.colonia || '', ref: me.ref || '', location: me.location || '', name: me.name || '', phone: me.phone || '', notes: '' };
     if (addId) od.cart[addId] = 1;
   }
   const STEP_NAMES = { menu: 'Tu pedido', entrega: 'Entrega', direccion: 'Dirección', datos: 'Tus datos', confirmar: 'Confirmar' };
@@ -396,6 +396,7 @@
   }
 
   // 3. Dirección (sólo a domicilio)
+  const locFrame = (c) => `<iframe src="https://www.google.com/maps?q=${encodeURIComponent(c)}&z=17&output=embed&hl=es" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Tu ubicación"></iframe>`;
   function stepAddress() {
     return `<h2>¿A dónde lo llevamos?</h2><p class="lead">Escribe tu dirección para el repartidor.</p>
       <form class="form" id="addrForm" novalidate>
@@ -403,6 +404,7 @@
         <label class="field"><span>Colonia</span><input name="colonia" autocomplete="address-level3" maxlength="80" value="${esc(od.colonia)}" placeholder="Ej. Centro"></label>
         <label class="field"><span>Referencias <small>(opcional)</small></span><input name="ref" maxlength="160" value="${esc(od.ref)}" placeholder="Ej. casa azul, junto a la tienda"></label>
         <button class="btn btn-block loc-btn ${od.location ? 'on' : ''}" type="button" data-loc>${icon('navigation', 16)} <span data-loclbl>${od.location ? 'Ubicación agregada' : 'Agregar mi ubicación actual'}</span></button>
+        <div class="loc-map" data-locmap ${od.location ? '' : 'hidden'}>${od.location ? locFrame(od.location) : ''}<button class="mini-link" type="button" data-locx>Quitar ubicación</button></div>
         <p class="field-note">Opcional: ayuda al repartidor a llegar más rápido.</p>
       </form>`;
   }
@@ -493,7 +495,7 @@
         },
       });
       Object.assign(me, { name: od.name.trim(), phone: digits(od.phone) });
-      if (od.kind === 'domicilio') Object.assign(me, { address: od.address.trim(), colonia: od.colonia.trim(), ref: od.ref.trim() });
+      if (od.kind === 'domicilio') Object.assign(me, { address: od.address.trim(), colonia: od.colonia.trim(), ref: od.ref.trim(), location: od.location || '' });
       saveJSON(STORE_ME, me);
       keepOrder(r.order);
       result = { ...r.order, eta: r.eta, phone: digits(od.phone) };
@@ -679,6 +681,16 @@
       syncBar();
       return;
     }
+    if (t.closest('[data-locx]')) {
+      od.location = '';
+      me.location = '';
+      saveJSON(STORE_ME, me);
+      $('[data-loc]')?.classList.remove('on');
+      $('[data-loclbl]').textContent = 'Agregar mi ubicación actual';
+      UI.hide($('[data-locmap]'), () => $('[data-locmap] iframe')?.remove());
+      remember();
+      return;
+    }
     const lb = t.closest('[data-loc]');
     if (lb) {
       if (!navigator.geolocation) return toast('Tu teléfono no permite compartir la ubicación.', 'error');
@@ -687,6 +699,11 @@
         od.location = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
         lb.classList.add('on');
         $('[data-loclbl]').textContent = 'Ubicación agregada';
+        // Se ve en el mapa al momento y se guarda en este teléfono
+        const mp = $('[data-locmap]');
+        if (mp) { $('iframe', mp)?.remove(); mp.insertAdjacentHTML('afterbegin', locFrame(od.location)); UI.show(mp); }
+        me.location = od.location;
+        saveJSON(STORE_ME, me);
         remember();
       }, () => {
         $('[data-loclbl]').textContent = 'Agregar mi ubicación actual';

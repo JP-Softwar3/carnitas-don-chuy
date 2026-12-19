@@ -684,7 +684,8 @@
     if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
     pressedEl = el;
     el._press?.cancel();
-    const s = el.offsetWidth > 220 ? 0.97 : el.offsetWidth > 90 ? 0.95 : 0.9;
+    // Botones de filtro y pestañas: hundido suave (si no, parece que parpadean)
+    const s = el.closest('.seg') ? 0.97 : el.offsetWidth > 220 ? 0.97 : el.offsetWidth > 90 ? 0.95 : 0.9;
     el._press = el.animate([{ scale: '1' }, { scale: String(s) }], { duration: 120, easing: 'cubic-bezier(.2, 0, .2, 1)', fill: 'forwards' });
     el._pressS = s;
   }, { passive: true });
@@ -712,7 +713,7 @@
   function heroHTML(L, { tag, state, off, logo }) {
     const at = (o) => `left:${o.x}%;top:${o.y}%`;
     const tc = /^#[0-9a-f]{6}$/i.test(L.title.color || '') ? `;color:${L.title.color}` : '';
-    return `<h1 class="hx hx-title" data-hx="title" style="${at(L.title)}${tc}">${tag}</h1>`
+    return `<h1 class="hx hx-title" data-hx="title" style="${at(L.title)}${tc}" ${tag ? '' : 'hidden'}>${tag}</h1>`
       + `<img class="hx hero-logo" data-hx="logo" src="${logo}" alt="" style="${at(L.logo)};width:${L.logo.size}cqw" ${L.logo.show ? '' : 'hidden'}>`;
   }
 

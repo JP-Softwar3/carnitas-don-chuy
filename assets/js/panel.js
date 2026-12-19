@@ -72,6 +72,7 @@
         <div class="os-contact"><span>${icon('phone', 15)} ${esc(phoneFmt(o.phone))}</span><span class="os-code">#${esc(o.code)}</span></div>
         <ul class="oc-items">${o.items.map((x) => `<li><b>${x.qty}×</b><span>${esc(x.name)}${x.unit ? ` <small>(${esc(x.unit)})</small>` : ''}</span><em>${money(x.total)}</em></li>`).join('')}</ul>
         ${o.kind === 'domicilio' ? `<a class="oc-addr" href="${esc(mapHref(o))}" target="_blank" rel="noopener">${icon('map-pin', 15)}<span>${esc(o.address)}${o.address_ref ? `<small>${esc(o.address_ref)}</small>` : ''}</span>${icon('external', 14)}</a>` : ''}
+        ${o.location ? `<div class="os-map"><a class="os-map-frame" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.location)}" target="_blank" rel="noopener" aria-label="Abrir la ubicación del cliente en Google Maps"><iframe src="https://www.google.com/maps?q=${encodeURIComponent(o.location)}&z=17&output=embed&hl=es" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Ubicación del cliente" tabindex="-1"></iframe><span class="os-map-go">${icon('navigation', 14)} Cómo llegar</span></a><small>${icon('map-pin', 13)} Ubicación que compartió el cliente · toca el mapa para abrirla</small></div>` : ''}
         ${o.notes ? `<p class="oc-notes">${icon('message', 14)} ${esc(o.notes)}</p>` : ''}
         <dl class="os-tot">
           ${o.kind === 'domicilio' ? `<div><dt>Pedido</dt><dd>${money(o.subtotal)}</dd></div><div><dt>Envío</dt><dd>${f === null ? 'Por confirmar' : f ? money(f) : 'Gratis'}</dd></div>` : ''}
@@ -109,37 +110,57 @@
   $('#ordersFilter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-of]');
     if (!b || b.dataset.of === ofilter) return;
-    const bar = $('#ordersFilter'), from = $('[data-of].on', bar);
+    const bar = $('#ordersFilter');
     ofilter = b.dataset.of;
-    $$('[data-of]', bar).forEach((x) => x.setAttribute('aria-selected', x === b));
-    UI.slidePill(bar, from, b);
-    UI.swap($('#ordersList'), renderOrders, '.ocard');
+    // Los botones se quedan quietos: sólo cambia cuál está marcado (sin píldora que se deslice)
+    $$('[data-of]', bar).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    applyFilter();
   });
+  // Todas las tarjetas viven en la página; el filtro sólo las muestra u oculta (sin volver a dibujar).
+  // Sólo se redibuja cuando de verdad cambió algo en los pedidos.
+  let ordersSig = '';
+  const emptyHTML = () => (state.orders.length
+    ? `${icon('bag', 28)}<b>Nada en ${esc(FILTERS.find((x) => x[0] === ofilter)[1].toLowerCase())}</b><small>Aquí aparecen cuando cambien a ese estado.</small><button class="btn btn-primary" type="button" data-neworder>${icon('plus', 16)} Crear pedido</button>`
+    : `${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Si te llaman por teléfono, captúralo aquí.</small><button class="btn btn-primary" type="button" data-neworder>${icon('plus', 16)} Crear pedido</button>`);
   function renderOrders() {
     const box = $('#ordersList');
     renderFilter();
     const list = state.orders.filter((o) => inFilter(o));
     const all = state.orders.length;
     $('#ordersCount').textContent = all ? `${all} ${all === 1 ? 'pedido en curso' : 'pedidos en curso'}` : '';
-    const gone = state.cancelled.map((c) => `<div class="ocard cancelled" data-cid="${c.id}"><span class="oc-x">${icon('ban', 15)} Cancelado</span>`
-      + `<span class="t"><b>${esc(c.name)}</b><small>#${esc(c.code)} · ${money(c.total)} · ${c.by === 'cliente' ? 'lo canceló el cliente' : 'cancelado aquí'}</small></span>`
-      + `<button class="icon-btn sm" type="button" data-dismiss="${c.id}" aria-label="Quitar">${icon('x', 15)}</button></div>`).join('');
-    box.innerHTML = gone + (list.length ? list.map(orderCard).join('')
-      : state.orders.length ? `<div class="empty-state">${icon('bag', 28)}<b>Nada en ${esc(FILTERS.find((x) => x[0] === ofilter)[1].toLowerCase())}</b><small>Aquí aparecen cuando cambien a ese estado.</small><button class="btn btn-primary" type="button" data-neworder>${icon('plus', 16)} Crear pedido</button></div>`
-      : `<div class="empty-state">${icon('bag', 28)}<b>Sin pedidos por ahora</b><small>Aquí aparecen los pedidos nuevos, el más viejo arriba. Si te llaman por teléfono, captúralo aquí.</small><button class="btn btn-primary" type="button" data-neworder>${icon('plus', 16)} Crear pedido</button></div>`);
-    UI.showIf($('#newOrderFab'), list.length > 0);
+    const sig = JSON.stringify([state.orders.map((o) => [o.id, o.status, o.updated_at, o.total]), state.cancelled.map((c) => c.id)]);
+    if (sig !== ordersSig || !box.children.length) {
+      ordersSig = sig;
+      const gone = state.cancelled.map((c) => `<div class="ocard cancelled" data-cid="${c.id}"><span class="oc-x">${icon('ban', 15)} Cancelado</span>`
+        + `<span class="t"><b>${esc(c.name)}</b><small>#${esc(c.code)} · ${money(c.total)} · ${c.by === 'cliente' ? 'lo canceló el cliente' : 'cancelado aquí'}</small></span>`
+        + `<button class="icon-btn sm" type="button" data-dismiss="${c.id}" aria-label="Quitar">${icon('x', 15)}</button></div>`).join('');
+      box.innerHTML = gone + state.orders.map((o) => orderCard(o).replace('<article ', inFilter(o) ? '<article ' : '<article hidden ')).join('')
+        + `<div class="empty-state" data-oempty ${list.length ? 'hidden' : ''}>${emptyHTML()}</div>`;
+    } else {
+      // Mismo contenido: sólo se pone al día qué se ve (sin parpadeo)
+      $$('.ocard[data-oid]', box).forEach((c) => { c.hidden = !inFilter(state.orders.find((o) => o.id === +c.dataset.oid) || {}); });
+      const em = $('[data-oempty]', box);
+      if (em) { em.innerHTML = emptyHTML(); em.hidden = !!list.length; }
+    }
+    UI.showIf($('#newOrderFab'), state.orders.length > 0);
     const badge = $('#navBadge');
     const nuevos = state.orders.filter((o) => o.status === 'nuevo').length;
     badge.hidden = !nuevos;
     badge.textContent = nuevos > 99 ? '99+' : nuevos;
     paintShopState();
   }
-  function addCancelled(o, by) {
-    if (state.cancelled.some((c) => c.id === o.id)) return;
-    state.cancelled.unshift({ id: o.id, name: o.name, code: o.code, total: o.total, by });
-    state.cancelled = state.cancelled.slice(0, 20);
-    try { sessionStorage.setItem('donchuy.cancelados', JSON.stringify(state.cancelled)); } catch { /* sin almacenamiento */ }
+  /** Cambiar de filtro: las tarjetas se acomodan como cartas; nada se vuelve a dibujar. */
+  function applyFilter() {
+    renderFilter();
+    const box = $('#ordersList');
+    const find = (c) => state.orders.find((o) => o.id === +c.dataset.oid) || {};
+    const em = $('[data-oempty]', box);
+    const any = state.orders.some((o) => inFilter(o));
+    if (em && !any) em.innerHTML = emptyHTML();
+    // El aviso de "Nada en…" se acomoda igual que una tarjeta más: todo se mueve a la vez, sin brincos
+    UI.filterCards(box, (c) => (c.hasAttribute('data-oempty') ? !any : inFilter(find(c))), '.ocard[data-oid], [data-oempty]');
   }
+
   function paintShopState() {
     const s = state.settings;
     const el = $('#shopState');
@@ -303,7 +324,7 @@
         state.handled.delete(o.id);
         m.close();
         const switchTo = ofilter !== 'nuevo';
-        if (switchTo) { const bar = $('#ordersFilter'); const from = $('[data-of].on', bar), to = $('[data-of="nuevo"]', bar); ofilter = 'nuevo'; UI.slidePill(bar, from, to); }
+        if (switchTo) { ofilter = 'nuevo'; $$('#ordersFilter [data-of]').forEach((x) => x.classList.toggle('on', x.dataset.of === 'nuevo')); }
         renderOrders();
         $(`#ordersList [data-oid="${o.id}"]`)?.classList.add('is-new');
         toast(`Pedido de ${o.name} creado`);
@@ -526,6 +547,7 @@
   addEventListener('pointerup', release);
   addEventListener('pointercancel', release);
   addEventListener('blur', release);  $('#menuList').addEventListener('contextmenu', (e) => { if (e.target.closest('.pcard')) e.preventDefault(); });
+  $('#menuList').addEventListener('selectstart', (e) => { if (e.target.closest?.('.pcard') || e.target.parentElement?.closest('.pcard')) e.preventDefault(); });
   /** Nombre de sección (nueva o cambiar nombre). */
   function askSection(title, value = '') {
     return new Promise((resolve) => {
@@ -1113,7 +1135,7 @@
       prev.classList.toggle('has-img', !!img);
       prev.style.setProperty('--img', img ? `url("${img}")` : 'none');
       prev.style.setProperty('--dim', String((+dim.value || 0) / 100));
-      const tag = esc(f.tagline.value.trim() || 'Carnitas y chicharrones, recién hechos.').replace(/,\s*/, ',<br>');
+      const tag = esc(f.tagline.value.trim()).replace(/,\s*/, ',<br>');
       box.innerHTML = UI.heroHTML(lay, { tag, state: 'Abierto · cierra 7:00 pm', off: false, logo: `${UI.BASE}/assets/img/logo.webp` });
       const tc = (lay.title.color || '#ffffff').toLowerCase();
       $$('[data-tcolor]', f).forEach((b) => b.classList.toggle('on', b.dataset.tcolor === tc));

@@ -1887,3 +1887,17 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .modal-body, .drawer { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .overlay { touch-action: none; }
 .overlay .modal, .overlay .drawer { touch-action: pan-y; }
+/* Mantener presionada una tarjeta no selecciona texto ni abre el menú del teléfono */
+.mi, .mi *, .cpill, .cpill *, .ocard.oc-mini, .ocard.oc-mini *, .hero-free, .hero-free * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mi img, .cpill img { -webkit-user-drag: none; }
+/* Ubicación del cliente en el mapa (al ordenar y en el detalle del pedido) */
+.loc-map { display: grid; gap: 6px; }
+.loc-map iframe, .os-map iframe { display: block; width: 100%; height: 180px; border: 0; border-radius: var(--r-sm); background: var(--bg); }
+.loc-map .mini-link { justify-self: start; }
+.os-map { display: grid; gap: 6px; }
+.os-map small { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 12.5px; }
+/* Mapa del cliente en el panel: todo el mapa es un botón que abre Google Maps con la ruta */
+.os-map-frame { position: relative; display: block; border-radius: var(--r-sm); overflow: hidden; }
+.os-map-frame iframe { pointer-events: none; }
+.os-map-go { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--text); color: #fff; font: 600 13px var(--font); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.seg.ofilter button { transition: background-color .2s ease, color .2s ease; }
