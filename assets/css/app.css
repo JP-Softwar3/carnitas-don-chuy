@@ -1797,3 +1797,8 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .hero-sim ~ .chips .btn .ico { flex: none; }
 .hero-sim ~ .chips .btn { padding: 0 8px; gap: 5px; font-size: 12px; }
 .hero-sim ~ .chips .btn .ico { width: 13px; height: 13px; }
+/* Abierto / cerrado: texto simple bajo el nombre del negocio, sin recuadro */
+.brand-t { display: grid; min-width: 0; line-height: 1.2; }
+.open-line { font-size: 12.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.open-line.on { color: #15803d; }
+.hero.hero-free h1.hx-title { max-width: 60cqw; font-size: 9.4cqw; line-height: 1.02; }

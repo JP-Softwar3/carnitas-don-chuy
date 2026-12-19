@@ -556,7 +556,7 @@
   document.addEventListener('touchstart', () => {}, { passive: true }); // activa :active en iPhone
   // ---------- Portada libre: título, aviso de abierto y logo donde el dueño los acomode ----------
   // Posiciones en % del cuadro (esquina superior izquierda de cada cosa); todo se escala con el ancho
-  const HERO_DEF = { title: { x: 6, y: 51 }, state: { x: 6, y: 84 }, logo: { x: 66, y: 62, size: 29, show: true } };
+  const HERO_DEF = { title: { x: 6, y: 62 }, state: { x: 6, y: 84 }, logo: { x: 66, y: 62, size: 29, show: true } };
   function heroLayout(s) {
     let L = null;
     try { L = JSON.parse(s.hero_layout || 'null'); } catch { L = null; }
@@ -567,7 +567,6 @@
   function heroHTML(L, { tag, state, off, logo }) {
     const at = (o) => `left:${o.x}%;top:${o.y}%`;
     return `<h1 class="hx hx-title" data-hx="title" style="${at(L.title)}">${tag}</h1>`
-      + `<span class="hx state ${off ? 'off' : ''}" data-hx="state" style="${at(L.state)}"><i></i>${esc(state)}</span>`
       + `<img class="hx hero-logo" data-hx="logo" src="${logo}" alt="" style="${at(L.logo)};width:${L.logo.size}cqw" ${L.logo.show ? '' : 'hidden'}>`;
   }
 

@@ -155,7 +155,7 @@
     const img = S.hero_image;
     const tip = !UI.app.standalone() && !readJSON(STORE_TIP, false);
     el.innerHTML = `
-      <header class="ctop"><div class="brand">${LOGO('brand-logo')}<span class="brand-name">${esc(S.shop_name)}</span></div></header>
+      <header class="ctop"><div class="brand">${LOGO('brand-logo')}<span class="brand-t"><span class="brand-name">${esc(S.shop_name)}</span><small class="open-line ${st.open ? 'on' : ''}">${esc(st.text)}</small></span></div></header>
       <div class="hero hero-free ${img ? 'has-img' : ''}" ${img ? `style="--img:url('${esc(img)}');--dim:${(+S.hero_dim || 0) / 100}"` : ''}>
         ${UI.heroHTML(UI.heroLayout(S), { tag, state: st.text, off: !st.open, logo: `${UI.BASE}/assets/img/logo.webp` })}
       </div>

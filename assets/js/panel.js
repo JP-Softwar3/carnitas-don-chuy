@@ -790,7 +790,7 @@
       </div>
       <div class="card panel form">
         <div class="section-t">Página principal</div>
-        <p class="field-note">Así se ve la portada para tus clientes. Mantén presionado el logo o las letras para moverlos.</p>
+        <p class="field-note">Así se ve la portada para tus clientes. Mantén presionado el logo o el texto para moverlos.</p>
         <div class="hero hero-sim hero-free" data-heroprev role="button" tabindex="0" aria-label="Portada">
           <div data-herobox></div>
           <span class="ph-edit" data-heroframe>${icon('crop', 14)} Editar</span>
