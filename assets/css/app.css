@@ -1841,3 +1841,9 @@ button.pphoto:active .ph-edit, .hero-sim:active .ph-edit { transform: scale(.96)
 .hero-sim ~ .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .hero-sim ~ .chips .btn { min-width: 0; padding: 0 6px; gap: 5px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
 .hero-sim ~ .chips .btn { height: auto; min-height: 42px; padding: 6px 10px; white-space: normal; line-height: 1.15; text-align: center; text-overflow: clip; overflow: visible; font-size: 13px; }
+/* Cerrar = abrir al revés: la hoja baja con la misma curva con la que subió, el fondo se aclara a la par */
+@media (max-width: 560px) {
+  .overlay .modal { transition: transform .42s cubic-bezier(.32, .72, 0, 1); }
+  .overlay .overlay-bg { transition: opacity .38s ease; }
+}
+.dd-pop { transition: opacity .18s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }

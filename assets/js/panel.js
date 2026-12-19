@@ -1037,24 +1037,31 @@
     // Los colores se abren con animación y se cierran al elegir
     const pal = $('.tcolors', f), tog = $('[data-tcolortoggle]', f);
     let palAnim = null;
+    // Abrir: el espacio se despliega y los colores aparecen uno tras otro.
+    // Cerrar: lo mismo al revés (del último al primero) y luego el espacio se pliega.
+    const PAL_EASE = 'cubic-bezier(.2, .8, .2, 1)';
     const openPal = (open) => {
-      if (open === !pal.hidden) return;
+      if (open === !pal.hidden && !pal._closing) return;
       tog.setAttribute('aria-expanded', String(open));
       tog.classList.toggle('open', open);
+      const sws = [...pal.children];
       palAnim?.cancel();
+      sws.forEach((sw) => sw._a?.cancel());
+      pal._closing = false;
       if (reduceMotion) { pal.hidden = !open; return; }
       if (open) {
         pal.hidden = false;
         const h = pal.scrollHeight;
-        palAnim = pal.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-        [...pal.children].forEach((sw, i) => sw.animate([{ scale: '.4', opacity: 0 }, { scale: '1.08', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 320, delay: 30 * i, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
+        palAnim = pal.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 260, easing: PAL_EASE });
+        sws.forEach((sw, i) => { sw._a = sw.animate([{ scale: '.4', opacity: 0 }, { scale: '1.08', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 320, delay: 30 * i, easing: PAL_EASE, fill: 'backwards' }); });
       } else {
-        const h = pal.offsetHeight;
-        palAnim = pal.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4, 0, 1, 1)' });
-        palAnim.onfinish = () => { pal.hidden = true; };
+        pal._closing = true;
+        const h = pal.offsetHeight, n = sws.length;
+        sws.forEach((sw, i) => { sw._a = sw.animate([{ scale: '1', opacity: 1 }, { scale: '1.08', opacity: 1, offset: .3 }, { scale: '.4', opacity: 0 }], { duration: 240, delay: 26 * (n - 1 - i), easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }); });
+        palAnim = pal.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 240, delay: 26 * (n - 1) + 120, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+        palAnim.onfinish = () => { pal.hidden = true; pal._closing = false; palAnim.cancel(); sws.forEach((sw) => sw._a?.cancel()); };
       }
-    };
-    tog.addEventListener('click', () => openPal(pal.hidden));
+    };    tog.addEventListener('click', () => openPal(pal.hidden || pal._closing));
     const setColor = (c) => { lay.title.color = c; const h = $('[data-hx="title"]', box); if (h) h.style.color = c; paint(); saveLayout(); setTimeout(() => openPal(false), 180); };
     $$('[data-tcolor]', f).forEach((b) => b.addEventListener('click', () => setColor(b.dataset.tcolor)));
     $('[data-tcolorany]', f).addEventListener('input', (e) => { lay.title.color = e.target.value; const h = $('[data-hx="title"]', box); if (h) h.style.color = e.target.value; });

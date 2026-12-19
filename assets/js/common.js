@@ -185,7 +185,8 @@
         openCount--;
         document.removeEventListener('keydown', onKey);
         wrap.classList.remove('open');
-        setTimeout(() => wrap.remove(), 320);
+        // Se quita hasta que termina de bajar (igual que subió, pero al revés)
+        setTimeout(() => wrap.remove(), 460);
         if (!isTyping(prevFocus)) prevFocus?.focus?.({ preventScroll: true });
         api.onClose?.();
       },
@@ -309,7 +310,7 @@
       openDD = null;
       anchor.closest('.dd')?.classList.remove('open');
       pop.classList.remove('open');
-      setTimeout(() => pop.remove(), 160);
+      setTimeout(() => pop.remove(), 220);
     };
   }
 
