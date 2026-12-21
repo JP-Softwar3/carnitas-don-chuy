@@ -102,7 +102,7 @@
     curEl = el;
     ({ home: renderHome, menu: renderMenu, order: renderOrder, done: renderDone, track: renderTrack, lookup: renderLookup })[name](el);
     window.scrollTo(0, 0);
-    UI.slideIn(el, dir);
+    UI.slideIn(el, dir, { stagger: name === 'home' || name === 'menu' }); // cascada sólo en el inicio y el menú
     remember();
     syncFab();
     if (push) {
@@ -343,7 +343,7 @@
     inner.innerHTML = { menu: stepMenu, entrega: stepKind, direccion: stepAddress, datos: stepData, confirmar: stepConfirm }[stepName()]();
     body.appendChild(inner);
     body.scrollTop = 0;
-    UI.slideIn(inner, dir);
+    UI.slideIn(inner, dir, { stagger: false }); // cada paso llega ya acomodado
     if (stepName() === 'direccion') bindAddress();
     if (stepName() === 'datos') bindData();
     syncBar();

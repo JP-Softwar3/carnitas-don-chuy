@@ -157,11 +157,10 @@
     const find = (c) => state.orders.find((o) => o.id === +c.dataset.oid) || {};
     const em = $('[data-oempty]', box);
     const any = state.orders.some((o) => inFilter(o));
-    if (em && !any) em.innerHTML = emptyHTML();
-    // El aviso de "Nada en…" se acomoda igual que una tarjeta más: todo se mueve a la vez, sin brincos
-    UI.filterCards(box, (c) => (c.hasAttribute('data-oempty') ? !any : inFilter(find(c))), '.ocard[data-oid], [data-oempty]');
-  }
-  function addCancelled(o, by) {
+    // Sin acomodos ni cascada: la lista aparece de una vez tal como va a quedar
+    $$('.ocard[data-oid]', box).forEach((c) => { c.getAnimations().forEach((x) => x.cancel()); c.removeAttribute('style'); c.hidden = !inFilter(find(c)); });
+    if (em) { if (!any) em.innerHTML = emptyHTML(); em.getAnimations().forEach((x) => x.cancel()); em.hidden = any; }
+  }  function addCancelled(o, by) {
     if (state.cancelled.some((c) => c.id === o.id)) return;
     state.cancelled.unshift({ id: o.id, name: o.name, code: o.code, total: o.total, by });
     state.cancelled = state.cancelled.slice(0, 20);
@@ -1494,7 +1493,7 @@
     $$('[data-section].leaving').forEach((x) => x.getAnimations().forEach((a) => a.finish()));
     UI.slideOut(outEl, dir, { done: () => { if (state.section !== outEl.dataset.section) outEl.hidden = true; } });
     enter();
-    UI.slideIn(inEl, dir);
+    UI.slideIn(inEl, dir, { stagger: false }); // llega ya acomodada, tal como va a quedar
   }
   // ---------- Barra de abajo: el resaltado viaja de una pestaña a otra ----------
   // Va en línea recta. Alrededor del botón redondo de Pedidos hay un "hueco" (como agua y aceite):

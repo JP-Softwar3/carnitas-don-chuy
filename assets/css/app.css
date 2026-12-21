@@ -1995,3 +1995,12 @@ body:has([data-section="orders"]:not([hidden]) #newOrderFab:not([hidden])) .toas
 .nav-center, .nav-center.on, .nav-center:active { transition: background-color .2s ease; }
 /* El espacio de la barra de desplazamiento siempre reservado: el ancho no cambia entre secciones largas y cortas */
 html { scrollbar-gutter: stable; }
+/* Casillas del menú: todas del mismo tamaño siempre (no cambian al filtrar por categoría) */
+.mgrid.grid { align-items: start; grid-auto-rows: 1fr; }
+.mgrid.grid .mi { height: 100%; }
+.mgrid.grid .mi .t b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(2 * 1.25em); }
+.mgrid.grid .mi .t .d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(2 * 1.35em); line-height: 1.35; }
+/* Barra de pasos: más aire blanco alrededor del punto actual */
+.wz-prog { width: 150px; }
+.wz-prog span.on { box-shadow: 0 0 0 4px #fff, 0 0 0 5.5px var(--text); }
+.wz-prog b { margin: 0 9px; }

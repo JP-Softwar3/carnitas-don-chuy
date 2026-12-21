@@ -679,7 +679,7 @@
     });
     const h1 = grid.offsetHeight;
     leaving.forEach((c) => {
-      c._fo = c.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.82)' }], { duration: 220, easing: FX_IN, fill: 'forwards' });
+      c._fo = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: FX_IN, fill: 'forwards' });
       const fo = c._fo;
       fo.onfinish = () => { if (c._fo !== fo) return; c._fo = null; c.hidden = true; c.removeAttribute('style'); fo.cancel(); };
     });
@@ -688,7 +688,7 @@
       const dx = a.left - b.left, dy = a.top - b.top;
       if (Math.abs(dx) > .5 || Math.abs(dy) > .5) c._ff = c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: FX_OUT });
     });
-    entering.forEach((c, i) => { c._ff = c.animate([{ opacity: 0, transform: 'scale(.82)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 90 + Math.min(i, 10) * 35, easing: FX_OUT, fill: 'backwards' }); });
+    entering.forEach((c, i) => { c._ff = c.animate([{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 80 + Math.min(i, 10) * 30, easing: FX_OUT, fill: 'backwards' }); });
   }
   // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
   // (La barra de abajo no: sus botones se quedan quietos; ahí sólo se mueve el resaltado)
