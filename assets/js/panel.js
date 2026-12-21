@@ -1568,6 +1568,14 @@
   try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sin historial */ }
   setTimeout(() => fetchArchive(BOOT.today).catch(() => {}), 1200);
   setTimeout(prewarm, 700); // las demás secciones quedan listas antes de abrirlas
+  // Efecto resorte en todo el panel: secciones y hojas (no mientras se arrastra algo)
+  UI.rubberBand((target) => {
+    if (drag || press || target.closest?.('.crop-screen, .hero-sim, iframe, .map-frame, .dd-pop')) return null;
+    const mb = target.closest?.('.modal-body');
+    if (mb) return { scroller: mb, content: mb.firstElementChild };
+    if (target.closest?.('.overlay, .bottom-nav')) return null;
+    return { scroller: document.scrollingElement, content: $('[data-section]:not([hidden]):not(.leaving)') };
+  });
   // Se abrió con la copia guardada: en cuanto llegan los datos del servidor se pone al día sin recargar
   window.addEventListener('sb:panel', (e) => {
     const b = e.detail;

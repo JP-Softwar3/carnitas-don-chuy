@@ -690,6 +690,52 @@
     });
     entering.forEach((c, i) => { c._ff = c.animate([{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 80 + Math.min(i, 10) * 30, easing: FX_OUT, fill: 'backwards' }); });
   }
+  // ---------- Efecto resorte al jalar de más (igual en iPhone y Android) ----------
+  // get() regresa { scroller, content, follow } de la pantalla actual o null. Al jalar en el final,
+  // el contenido y el botón de abajo se estiran juntos; al jalar en el inicio sólo el contenido
+  // (el botón nunca se va). Al soltar regresan suave, sin rebote.
+  function rubberBand(get) {
+    let s = null, y0 = 0, off = 0, active = false;
+    const resist = (d, dim) => Math.sign(d) * (1 - 1 / (Math.abs(d) * 0.55 / dim + 1)) * dim;
+    const paint = (v) => {
+      off = v;
+      if (s.content) s.content.style.transform = v ? `translate3d(0, ${v}px, 0)` : '';
+      if (s.follow) s.follow.style.transform = v < 0 ? `translate3d(0, ${v}px, 0)` : '';
+    };
+    const top = () => (s.scroller === document.scrollingElement ? scrollY : s.scroller.scrollTop);
+    const max = () => s.scroller.scrollHeight - (s.scroller === document.scrollingElement ? innerHeight : s.scroller.clientHeight);
+    document.addEventListener('touchstart', (e) => {
+      if (reduceMotion || e.touches.length > 1) { s = null; return; }
+      s = get(e.target);
+      if (!s) return;
+      [s.content, s.follow].forEach((x) => x?.getAnimations().forEach((a) => a.cancel()));
+      y0 = e.touches[0].clientY;
+      active = false;
+      off = 0;
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!s || e.touches.length > 1) return;
+      const y = e.touches[0].clientY;
+      let dy = y - y0;
+      const atTop = top() <= 0, atEnd = top() >= max() - 1;
+      if (!active) {
+        if ((atTop && dy > 0) || (atEnd && dy < 0)) { active = true; y0 = y; dy = 0; } else return;
+      }
+      // Si regresa más allá del punto de partida, vuelve a ser desplazamiento normal
+      if ((off >= 0 && dy < 0 && !atEnd) || (off <= 0 && dy > 0 && !atTop)) { paint(0); active = false; return; }
+      e.preventDefault();
+      paint(resist(dy, s.scroller === document.scrollingElement ? innerHeight : s.scroller.clientHeight));
+    }, { passive: false });
+    const release = () => {
+      if (!s || !off) { s = null; return; }
+      const from = off, els = [[s.content, from], [s.follow, from < 0 ? from : 0]];
+      paint(0);
+      els.forEach(([el, v]) => { if (el && v) el.animate([{ transform: `translate3d(0, ${v}px, 0)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.25, 1, .5, 1)' }); });
+      s = null;
+    };
+    document.addEventListener('touchend', release, { passive: true });
+    document.addEventListener('touchcancel', release, { passive: true });
+  }
   // ---------- Al tocar un botón se hunde un poquito y regresa con rebote (se siente que se presionó) ----------
   // (La barra de abajo no: sus botones se quedan quietos; ahí sólo se mueve el resaltado)
   const PRESS_SEL = '.btn, .opt, .cpill, .icon-btn, .fab-add, button.mi, .seg button, .upcoming, .msec-add, .dd-opt, .chip';
@@ -736,7 +782,7 @@
 
   window.UI = {    WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, cascade, reduceMotion, lockScroll, unlockScroll, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, cascade, rubberBand, reduceMotion, lockScroll, unlockScroll, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

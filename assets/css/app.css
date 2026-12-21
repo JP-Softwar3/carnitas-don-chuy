@@ -2004,3 +2004,13 @@ html { scrollbar-gutter: stable; }
 .wz-prog { width: 150px; }
 .wz-prog span.on { box-shadow: 0 0 0 4px #fff, 0 0 0 5.5px var(--text); }
 .wz-prog b { margin: 0 9px; }
+/* Resorte propio en Ver menú y Ordenar: se apaga el del navegador (si no, el botón se salía de la pantalla) */
+html:has(body[data-s="menu"]), body[data-s="menu"], html:has(body[data-s="order"]) { overscroll-behavior-y: none; }
+.wz-body { overscroll-behavior: none; }
+/* El botón Ordenar siempre abajo, aunque haya pocos productos */
+body[data-s="menu"] .cs:not(.leaving) { display: flex; flex-direction: column; min-height: 100dvh; }
+body[data-s="menu"] .cs .menu-page { flex: 1 0 auto; }
+.cbar { will-change: transform; }
+/* Resorte propio en toda la app: se apaga el del navegador para que todo se comporte igual */
+html, body { overscroll-behavior-y: none; }
+.modal-body { overscroll-behavior: none; }

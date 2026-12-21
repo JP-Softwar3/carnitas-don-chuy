@@ -111,11 +111,26 @@
     }
   }
   // Al ordenar, sólo se desliza el paso cuando de verdad no cabe; nada más se mueve (en iPhone la página de atrás rebotaba)
+  // Fuera del paso (encabezado, pie) la página de atrás no se mueve
   document.addEventListener('touchmove', (e) => {
     if (document.body.dataset.s !== 'order' || e.touches.length > 1) return;
     const b = $('#stepBody');
-    if (!b || !b.contains(e.target) || b.scrollHeight <= b.clientHeight + 1) e.preventDefault();
+    if (!b || !b.contains(e.target)) e.preventDefault();
   }, { passive: false });
+  // Efecto resorte: en Ver menú y en los pasos de ordenar el contenido y el botón se estiran al jalar de más
+  UI.rubberBand((target) => {
+    if (cur === 'order') {
+      const b = $('#stepBody');
+      return b && b.contains(target) ? { scroller: b, content: $('#stepBody .wz-in:not(.leaving)'), follow: $('.wz-foot') } : null;
+    }
+    if (cur === 'menu') return { scroller: document.scrollingElement, content: $('.cs:not(.leaving) .menu-page'), follow: $('.cs:not(.leaving) .cbar') };
+    // Hojas que suben desde abajo
+    const mb = target.closest?.('.modal-body');
+    if (mb) return { scroller: mb, content: mb.firstElementChild };
+    if (target.closest?.('.overlay, .crop-screen, iframe, .map-frame')) return null;
+    // Las demás pantallas (inicio, Mi pedido, seguimiento, pedido recibido)
+    return curEl ? { scroller: document.scrollingElement, content: curEl } : null;
+  });
   addEventListener('popstate', (e) => go(e.state?.s || 'home', { push: false, back: true, p: e.state?.p }));
   function goBack() {
     if (cur === 'track' && result) go('done', { back: true, replace: true });
