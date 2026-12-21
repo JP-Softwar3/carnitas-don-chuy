@@ -116,8 +116,8 @@
       </div>`,
     // Panel (siempre abre en Pedidos): encabezado, estado, filtros, tarjetas cortas y la barra de abajo
     panel: () => `<div class="sk-page sk-panel">
-        <div class="sk-head">${SK('38px', '38px', 19)}<span class="sk-col">${SK('118px', '24px', 8)}${SK('230px', '12px', 6)}${SK('120px', '12px', 6)}</span></div>
-        <div class="sk-between sk-state">${SK('200px', '30px', 15)}${SK('100px', '12px', 6)}</div>
+        <div class="sk-head">${SK('38px', '38px', 19)}<span class="sk-col">${SK('118px', '24px', 8)}${SK('170px', '12px', 6)}</span></div>
+        <div class="sk-between sk-state">${SK('86px', '30px', 15)}</div>
         <div class="sk-seg">${SK('100%', '34px', 8, '', 'd')}<i></i><i></i><i></i></div>
         ${[0, 1].map(() => `<div class="sk-card">
           <div class="sk-between" style="height:24px">${SK('130px', '24px', 12)}${SK('100px', '11px', 6)}</div>

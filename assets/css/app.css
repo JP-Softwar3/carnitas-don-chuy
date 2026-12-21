@@ -2014,3 +2014,4 @@ body[data-s="menu"] .cs .menu-page { flex: 1 0 auto; }
 /* Resorte propio en toda la app: se apaga el del navegador para que todo se comporte igual */
 html, body { overscroll-behavior-y: none; }
 .modal-body { overscroll-behavior: none; }
+.sk-panel .sk-head { height: 54px; }

@@ -695,8 +695,9 @@
   // el contenido y el botón de abajo se estiran juntos; al jalar en el inicio sólo el contenido
   // (el botón nunca se va). Al soltar regresan suave, sin rebote.
   function rubberBand(get) {
-    let s = null, y0 = 0, off = 0, active = false;
+    let s = null, y0 = 0, off = 0, active = false, track = [];
     const resist = (d, dim) => Math.sign(d) * (1 - 1 / (Math.abs(d) * 0.55 / dim + 1)) * dim;
+    const els = () => [s.content, s.follow].filter(Boolean);
     const paint = (v) => {
       off = v;
       if (s.content) s.content.style.transform = v ? `translate3d(0, ${v}px, 0)` : '';
@@ -704,14 +705,34 @@
     };
     const top = () => (s.scroller === document.scrollingElement ? scrollY : s.scroller.scrollTop);
     const max = () => s.scroller.scrollHeight - (s.scroller === document.scrollingElement ? innerHeight : s.scroller.clientHeight);
+    /**
+     * Regreso con física de resorte (amortiguado crítico: llega suave y sin rebotar). Conserva la
+     * velocidad con la que se soltó el dedo y se calcula a 120 cuadros por segundo para pantallas de 120 Hz.
+     */
+    function springKeys(from, v0) {
+      const k = 210, c = 2 * Math.sqrt(k) * 1.04, dt = 1 / 120; // rigidez y amortiguación (un poco sobre crítico: cero rebote)
+      let x = from, v = v0, t = 0;
+      const pts = [x];
+      while (t < 1.2 && (Math.abs(x) > 0.25 || Math.abs(v) > 6)) {
+        const a = -k * x - c * v;
+        v += a * dt; x += v * dt; t += dt;
+        pts.push(x);
+      }
+      pts.push(0);
+      return { pts, ms: Math.round((pts.length - 1) * dt * 1000) };
+    }
     document.addEventListener('touchstart', (e) => {
       if (reduceMotion || e.touches.length > 1) { s = null; return; }
       s = get(e.target);
       if (!s) return;
-      [s.content, s.follow].forEach((x) => x?.getAnimations().forEach((a) => a.cancel()));
+      // Si estaba regresando, se toma desde donde va (se puede atrapar a media animación)
+      const cur = s.content ? new DOMMatrix(getComputedStyle(s.content).transform).m42 : 0;
+      els().forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
       y0 = e.touches[0].clientY;
       active = false;
       off = 0;
+      track = [];
+      if (Math.abs(cur) > 0.5) { paint(cur); active = true; y0 -= cur / 0.55; }
     }, { passive: true });
     document.addEventListener('touchmove', (e) => {
       if (!s || e.touches.length > 1) return;
@@ -719,18 +740,31 @@
       let dy = y - y0;
       const atTop = top() <= 0, atEnd = top() >= max() - 1;
       if (!active) {
-        if ((atTop && dy > 0) || (atEnd && dy < 0)) { active = true; y0 = y; dy = 0; } else return;
+        if ((atTop && dy > 0) || (atEnd && dy < 0)) { active = true; y0 = y; dy = 0; els().forEach((x) => { x.style.willChange = 'transform'; }); } else return;
       }
-      // Si regresa más allá del punto de partida, vuelve a ser desplazamiento normal
       if ((off >= 0 && dy < 0 && !atEnd) || (off <= 0 && dy > 0 && !atTop)) { paint(0); active = false; return; }
       e.preventDefault();
       paint(resist(dy, s.scroller === document.scrollingElement ? innerHeight : s.scroller.clientHeight));
+      track.push([performance.now(), off]);
+      if (track.length > 6) track.shift();
     }, { passive: false });
     const release = () => {
-      if (!s || !off) { s = null; return; }
-      const from = off, els = [[s.content, from], [s.follow, from < 0 ? from : 0]];
+      if (!s) return;
+      const list = els();
+      if (!off) { list.forEach((x) => { x.style.willChange = ''; }); s = null; return; }
+      // Velocidad del estiramiento al soltar (px/s), para que el regreso continúe el movimiento del dedo
+      let v0 = 0;
+      if (track.length > 1) { const [t1, x1] = track[track.length - 1], [t0, x0] = track[0]; v0 = t1 > t0 ? ((x1 - x0) / (t1 - t0)) * 1000 : 0; }
+      v0 = Math.max(-2500, Math.min(2500, v0));
+      const from = off, { pts, ms } = springKeys(from, v0 * 0.6);
+      const frames = pts.map((x) => ({ transform: `translate3d(0, ${x.toFixed(2)}px, 0)` }));
+      const followFrames = from < 0 ? frames : null;
+      const target = s;
       paint(0);
-      els.forEach(([el, v]) => { if (el && v) el.animate([{ transform: `translate3d(0, ${v}px, 0)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.25, 1, .5, 1)' }); });
+      const a = target.content?.animate(frames, { duration: ms, easing: 'linear' });
+      if (target.follow && followFrames) target.follow.animate(followFrames, { duration: ms, easing: 'linear' });
+      const clear = () => list.forEach((x) => { x.style.willChange = ''; });
+      if (a) a.onfinish = clear; else clear();
       s = null;
     };
     document.addEventListener('touchend', release, { passive: true });

@@ -171,7 +171,7 @@
     const el = $('#shopState');
     const accepting = s.accepting === '1';
     el.className = 'shop-state ' + (accepting && BOOT.open ? 'on' : 'off');
-    el.innerHTML = `<i></i>${!accepting ? 'Pedidos en línea en pausa' : BOOT.open ? 'Abierto · recibiendo pedidos' : 'Cerrado · fuera de horario'}`;
+    el.innerHTML = `<i></i>${accepting && BOOT.open ? 'Abierto' : 'Cerrado'}`;
   }
   // Cada minuto se actualiza el "hace X min"
   setInterval(() => $$('[data-ago]').forEach((x) => { x.textContent = `${timeOf(x.dataset.ago)} · ${ago(x.dataset.ago)}`; }), 60000);
