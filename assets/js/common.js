@@ -246,7 +246,10 @@
   // dir 1 = adelante (la nueva llega desde la derecha), -1 = atrás.
   const EASE_OUT = 'cubic-bezier(.4, 0, 1, 1)';
   const EASE_IN = 'cubic-bezier(.22, 1, .36, 1)';
-  /** Saca la pantalla anterior: se queda flotando donde se veía mientras se desliza y se desvanece. */
+  // Cambio de pantalla sin ver dos a la vez: la anterior se va rápido (0.13 s) y la nueva entra
+  // justo cuando la otra ya desapareció. Sólo movimiento y transparencia (tarjeta de video).
+  const OUT_MS = 130, IN_DELAY = 120;
+  /** Saca la pantalla anterior: se queda donde se veía mientras se desliza un poco y se desvanece. */
   function slideOut(el, dir, { abs = false, done } = {}) {
     if (!el) { done?.(); return; }
     if (reduceMotion || !dir) { done?.(); return; }
@@ -258,15 +261,23 @@
     if (abs) Object.assign(el.style, { position: 'absolute', top: `${el.offsetTop - (el.offsetParent?.scrollTop || 0)}px`, left: `${el.offsetLeft}px`, width: `${r.width}px`, margin: 0 });
     else Object.assign(el.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, margin: 0 });
     el.style.pointerEvents = 'none';
-    el.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-dir * 14}%)`, opacity: 0 }], { duration: 200, easing: EASE_OUT, fill: 'forwards' })
+    el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate3d(${-dir * 28}px, 0, 0)`, opacity: 0 }], { duration: OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
       .onfinish = () => { el.classList.remove('leaving'); el.removeAttribute('aria-hidden'); el.inert = false; el.setAttribute('style', prev); el.getAnimations().forEach((a) => a.cancel()); done?.(); };
   }
-  /** Mete la pantalla nueva deslizándose suave. */
-  function slideIn(el, dir) {
-    if (!el || reduceMotion || !dir) return;
-    el.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: EASE_IN, fill: 'backwards' });
+  // Lo que se anima en cascada al llegar a una pantalla (sólo lo que se ve, máximo 12)
+  const CASCADE = '.dash-head, .sec-head, .orders-head, .seg.ofilter, .ocard, .menu-actions, .cpills, .pcard:not([hidden]), .mi:not([hidden]), .card, .stat, .arch-day, .arch-list > li, .arch-orders > .section-t, .cfin > *, .wz-in > *, .hero-free, .cpad > .btn, .row2, .itip, .csec';
+  function cascade(root) {
+    if (reduceMotion || !root) return;
+    const vh = innerHeight;
+    const els = [...root.querySelectorAll(CASCADE)].filter((x) => { if (x.parentElement?.closest(CASCADE) && !x.matches('.mi, .pcard, .arch-list > li, .cfin > *, .wz-in > *')) return false; const r = x.getBoundingClientRect(); return r.height > 0 && r.top < vh && r.bottom > 0; }).slice(0, 12);
+    els.forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 14px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: IN_DELAY + 40 + i * 32, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
   }
-  const PILL_MS = 320;
+  /** Mete la pantalla nueva: entra cuando la anterior ya se fue, y su contenido llega en cascada. */
+  function slideIn(el, dir, { stagger = true } = {}) {
+    if (!el || reduceMotion || !dir) return;
+    el.animate([{ transform: `translate3d(${dir * 32}px, 0, 0)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: IN_DELAY, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' });
+    if (stagger) cascade(el);
+  }  const PILL_MS = 320;
   function slidePill(group, from, to, done) {
     const finish = () => {
       from?.classList.remove('on', 'soltando');
@@ -725,7 +736,7 @@
 
   window.UI = {    WA, waBtn,
     icon, api, esc, pad, hm, toMin, label12, hourLabel, parseDate, fmtDate, addDays, longDate, cap,
-    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, reduceMotion, lockScroll, unlockScroll, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
+    toast, overlay, confirmDialog, avatar, waLink, slidePill, slideOut, slideIn, cascade, reduceMotion, lockScroll, unlockScroll, enhanceSelects, enhanceSelect, enhanceCombo, closeDD, popList, show, hide, showIf, leave, popIn, swap, filterCards, heroLayout, heroHTML, HERO_DEF, BASE, CSRF,
     get openCount() { return openCount; },
     app: { install, standalone, isIOS, get canPrompt() { return !!installEvt; } },
     notify, notifyOn, notifySupported, NOTIFY_KEY, pushSupported, pushSubscribe, pushUnsubscribe, pushTest,

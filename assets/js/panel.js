@@ -1451,6 +1451,28 @@
   // =====================================================================
   const SECTIONS = ['menu', 'archive', 'orders', 'share', 'settings', 'product'];
   const HASHES = { orders: '', menu: 'menu', archive: 'archivo', share: 'compartir', settings: 'ajustes' };
+  // ---------- Precarga: cada sección se prepara en segundo plano y sólo se redibuja si cambió algo ----------
+  const drawn = {};
+  const sigOf = (name) => ({
+    menu: () => JSON.stringify([state.products, state.settings.sections, state.settings.section_photos]),
+    settings: () => JSON.stringify([state.settings, state.week]),
+    share: () => BOOT.menuUrl + state.settings.shop_name,
+  }[name]?.() ?? null);
+  function prepare(name) {
+    if (name === 'orders') return renderOrders();
+    if (name === 'archive') return renderArchive();
+    if (name === 'product') return;
+    const sig = sigOf(name);
+    if (sig !== null && drawn[name] === sig) return;
+    if (name === 'menu') renderMenu();
+    if (name === 'settings') renderSettings();
+    if (name === 'share') renderShare();
+    drawn[name] = sigOf(name);
+  }
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
+  function prewarm() {
+    ['menu', 'share', 'settings'].forEach((n, i) => idle(() => { if (state.section !== n) { try { prepare(n); } catch { /* se dibuja al abrirla */ } } }, { timeout: 1500 + i * 500 }));
+  }
   function showSection(name, { instant = false } = {}) {
     const cur = state.section;
     UI.closeDD();
@@ -1464,11 +1486,8 @@
     const enter = () => {
       inEl.hidden = false;
       window.scrollTo({ top: 0 });
-      if (name === 'orders') renderOrders();
-      if (name === 'menu') renderMenu();
-      if (name === 'archive') renderArchive();
-      if (name === 'settings') renderSettings();
-      if (name === 'share') renderShare();
+      // Casi siempre ya está precargada: sólo se vuelve a dibujar si algo cambió
+      prepare(name);
       $$('.enter', inEl).forEach((x) => x.classList.remove('enter'));
     };
     if (reduceMotion || instant) { outEl.hidden = true; enter(); return; }
@@ -1549,6 +1568,7 @@
   // La app siempre abre en Pedidos; el historial de hoy se carga en segundo plano para que ya esté listo
   try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sin historial */ }
   setTimeout(() => fetchArchive(BOOT.today).catch(() => {}), 1200);
+  setTimeout(prewarm, 700); // las demás secciones quedan listas antes de abrirlas
   // Se abrió con la copia guardada: en cuanto llegan los datos del servidor se pone al día sin recargar
   window.addEventListener('sb:panel', (e) => {
     const b = e.detail;
