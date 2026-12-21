@@ -91,7 +91,7 @@
       const b = e.target.closest('[data-st]');
       if (!b) return;
       m.close();
-      setTimeout(() => setStatus(o, b.dataset.st, null), 260);
+      setTimeout(() => setStatus(o, b.dataset.st, null), b.dataset.st === 'cancelado' ? 425 : 260); // cuando la hoja ya bajó y antes de liberar la página: sin dos hojas moviéndose ni brinco
     });
   }  // Filtro deslizable: Nuevos · Preparando · Listos · En camino
   const FILTERS = [['nuevo', 'Nuevos'], ['preparando', 'Preparando'], ['listo', 'Listos'], ['en_camino', 'En camino']];

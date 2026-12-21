@@ -205,11 +205,10 @@
         if (closed) return;
         closed = true;
         openCount--;
-        unlockScroll();
         document.removeEventListener('keydown', onKey);
         wrap.classList.remove('open');
         // Se quita hasta que termina de bajar (igual que subió, pero al revés)
-        setTimeout(() => wrap.remove(), 460);
+        setTimeout(() => { wrap.remove(); unlockScroll(); }, 460); // la página se libera cuando la hoja ya bajó
         if (!isTyping(prevFocus)) prevFocus?.focus?.({ preventScroll: true });
         api.onClose?.();
       },
@@ -250,7 +249,7 @@
   // justo cuando la otra ya desapareció. Sólo movimiento y transparencia (tarjeta de video).
   const OUT_MS = 130, IN_DELAY = 120;
   /** Saca la pantalla anterior: se queda donde se veía mientras se desliza un poco y se desvanece. */
-  function slideOut(el, dir, { abs = false, done } = {}) {
+  function slideOut(el, dir, { abs = false, done, still = false } = {}) {
     if (!el) { done?.(); return; }
     if (reduceMotion || !dir) { done?.(); return; }
     const prev = el.getAttribute('style') || '';
@@ -264,7 +263,7 @@
     else Object.assign(el.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, margin: 0 });
     el.style.pointerEvents = 'none';
     pins.forEach(([b, br]) => Object.assign(b.style, { position: 'absolute', top: `${br.top - r.top}px`, left: `${br.left - r.left}px`, width: `${br.width}px`, bottom: 'auto', margin: '0' }));
-    el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate3d(${-dir * 28}px, 0, 0)`, opacity: 0 }], { duration: OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
+    el.animate([{ transform: 'none', opacity: 1 }, { transform: still ? 'none' : `translate3d(${-dir * 28}px, 0, 0)`, opacity: 0 }], { duration: OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
       .onfinish = () => { el.classList.remove('leaving'); el.removeAttribute('aria-hidden'); el.inert = false; el.setAttribute('style', prev); el.getAnimations().forEach((a) => a.cancel()); done?.(); };
   }
   // Lo que se anima en cascada al llegar a una pantalla (sólo lo que se ve, máximo 12)
@@ -276,9 +275,9 @@
     els.forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 14px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: IN_DELAY + 40 + i * 32, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
   }
   /** Mete la pantalla nueva: entra cuando la anterior ya se fue, y su contenido llega en cascada. */
-  function slideIn(el, dir, { stagger = true } = {}) {
+  function slideIn(el, dir, { stagger = true, still = false } = {}) {
     if (!el || reduceMotion || !dir) return;
-    el.animate([{ transform: `translate3d(${dir * 32}px, 0, 0)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: IN_DELAY, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' });
+    el.animate([{ transform: still ? 'none' : `translate3d(${dir * 32}px, 0, 0)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: still ? 220 : 300, delay: IN_DELAY, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' });
     if (stagger) cascade(el);
   }  const PILL_MS = 320;
   function slidePill(group, from, to, done) {

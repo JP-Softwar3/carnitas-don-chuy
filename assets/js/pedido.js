@@ -349,7 +349,7 @@
     body.querySelectorAll('.wz-in.leaving').forEach((x) => x.remove());
     const old = body.querySelector('.wz-in');
     if (old && dir) {
-      UI.slideOut(old, dir, { abs: true, done: () => old.remove() });
+      UI.slideOut(old, dir, { abs: true, still: true, done: () => old.remove() });
       // Lo que sale no alarga el paso (si no, aparece un scroll que no hace falta)
       Object.assign(old.style, { maxHeight: body.clientHeight + 'px', overflow: 'hidden' });
     } else old?.remove();
@@ -358,7 +358,9 @@
     inner.innerHTML = { menu: stepMenu, entrega: stepKind, direccion: stepAddress, datos: stepData, confirmar: stepConfirm }[stepName()]();
     body.appendChild(inner);
     body.scrollTop = 0;
-    UI.slideIn(inner, dir, { stagger: false }); // cada paso llega ya acomodado
+    // Cada paso llega quieto y ya acomodado; el menú (paso 1) entra en cascada como en Ver menú
+    if (dir) UI.slideIn(inner, dir, { stagger: stepName() === 'menu', still: true });
+    else if (stepName() === 'menu') UI.cascade(inner);
     if (stepName() === 'direccion') bindAddress();
     if (stepName() === 'datos') bindData();
     syncBar();
