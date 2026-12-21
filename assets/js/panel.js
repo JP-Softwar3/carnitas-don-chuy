@@ -229,7 +229,8 @@
     if (b) b.disabled = true;
     const prev = o.status;
     try {
-      const r = await api(`/api/admin/orders/${o.id}/status`, { body: { status: st } });
+      // Si se confirmó en una ventana, la tarjeta se mueve hasta que la ventana ya bajó (una animación a la vez)
+      const [r] = await Promise.all([api(`/api/admin/orders/${o.id}/status`, { body: { status: st } }), st === 'cancelado' ? new Promise((res) => setTimeout(res, 470)) : null]);
       const done = st === 'entregado' || st === 'cancelado';
       if (done) state.handled.add(o.id);
       const undo = { label: 'Deshacer', run: async () => { await api(`/api/admin/orders/${o.id}/status`, { body: { status: prev } }).catch((er) => toast(er.message, 'error')); loadOrders(); } };

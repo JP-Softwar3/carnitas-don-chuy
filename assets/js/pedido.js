@@ -665,7 +665,8 @@
     if (cn) {
       if (!(await UI.confirmDialog('Ya no lo prepararemos.', { title: '¿Cancelar tu pedido?', ok: 'Sí, cancelar', danger: true }))) return;
       try {
-        await api('/api/order/' + cn.dataset.cancel + '/cancel', { body: {} });
+        // Se cancela de inmediato, pero se regresa al inicio hasta que la ventana terminó de bajar (sin trabarse)
+        await Promise.all([api('/api/order/' + cn.dataset.cancel + '/cancel', { body: {} }), new Promise((r) => setTimeout(r, 470))]);
         dropOrder(cn.dataset.cancel); // ya no existe: se quita de este teléfono
         toast('Tu pedido fue cancelado');
         go('home', { back: true, replace: true });
