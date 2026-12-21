@@ -287,7 +287,7 @@
       const n = Object.values(cart).reduce((a, b) => a + b, 0);
       const fee = kind === 'domicilio' && f.delivery_fee.value.trim() !== '' ? +f.delivery_fee.value || 0 : 0;
       const tv = $('[data-ntotal]', el), txt = money(total() + fee) + (kind === 'domicilio' && f.delivery_fee.value.trim() === '' ? ' + envío' : '');
-      if (tv.textContent !== txt) { tv.textContent = txt; if (!reduceMotion) tv.animate([{ scale: '1.12' }, { scale: '1' }], { duration: 240, easing: 'cubic-bezier(.2, 0, .2, 1)' }); }
+      if (tv.textContent !== txt) { tv.textContent = txt; if (!reduceMotion) tv.animate([{ opacity: 0.35, transform: 'translate3d(0, -5px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)' }); }
       $('[data-ncreate]', el).disabled = !n || (kind === 'domicilio' && f.address.value.trim().length < 3);
     };
     el.addEventListener('click', (e) => {
@@ -343,16 +343,19 @@
     const appear = q > 0 && qn.hidden, vanish = q === 0 && !qn.hidden;
     row.classList.toggle('on', q > 0);
     const E = 'cubic-bezier(.2, .8, .2, 1)';
+    const plus = $('[data-ninc]', row), pa = plus.getBoundingClientRect();
+    const slidePlus = () => { const pb = plus.getBoundingClientRect(); if (!reduceMotion && Math.abs(pa.left - pb.left) > .5) plus.animate([{ transform: `translate3d(${pa.left - pb.left}px, 0, 0)` }, { transform: 'none' }], { duration: 280, easing: E }); };
     if (appear) {
       dec.hidden = false; qn.hidden = false; qn.textContent = q;
-      if (!reduceMotion) [dec, qn].forEach((x, i) => x.animate([{ scale: '.4', opacity: 0 }, { scale: '1.1', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 300, delay: i * 40, easing: E, fill: 'backwards' }));
+      slidePlus();
+      if (!reduceMotion) [dec, qn].forEach((x, i) => x.animate([{ scale: '.6', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 300, delay: i * 40, easing: E, fill: 'backwards' }));
     } else if (vanish) {
       if (reduceMotion) { dec.hidden = true; qn.hidden = true; return; }
       const outs = [qn, dec].map((x, i) => x.animate([{ scale: '1', opacity: 1 }, { scale: '.4', opacity: 0 }], { duration: 200, delay: i * 40, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }));
-      outs[1].onfinish = () => { if (row.classList.contains('on')) return; outs.forEach((a) => a.cancel()); dec.hidden = true; qn.hidden = true; };
+      outs[1].onfinish = () => { if (row.classList.contains('on')) return; const p0 = plus.getBoundingClientRect(); outs.forEach((a) => a.cancel()); dec.hidden = true; qn.hidden = true; const p1 = plus.getBoundingClientRect(); if (Math.abs(p0.left - p1.left) > .5) plus.animate([{ transform: `translate3d(${p0.left - p1.left}px, 0, 0)` }, { transform: 'none' }], { duration: 280, easing: E }); };
     } else {
       qn.textContent = q;
-      if (!reduceMotion) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.2, 0, .2, 1)' });
+      if (!reduceMotion) qn.animate([{ opacity: 0.35, transform: 'translate3d(0, -5px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)' });
     }
   }
   // =====================================================================
@@ -901,8 +904,12 @@
       if (!cached || JSON.stringify(cached) !== JSON.stringify(d)) paintArchive(d);
     } catch (err) { if (!cached) $('#archiveBody').innerHTML = `<p class="empty">${esc(err.message)}</p>`; }
   }
+  let archPainted = '';
   function paintArchive(d) {
     const box = $('#archiveBody');
+    const sig = JSON.stringify(d);
+    if (sig === archPainted && box.children.length) return; // ya está así en pantalla
+    archPainted = sig;
     const days = d.days.includes(d.today) ? d.days : [d.today, ...d.days];
     const i = days.indexOf(d.day);
     const s = d.summary;
@@ -1184,8 +1191,8 @@
       const E = 'cubic-bezier(.2, .8, .2, 1)';
       lg?.getAnimations().forEach((a) => a.cancel());
       if (lg && !reduceMotion) {
-        if (show.checked) { lg.hidden = false; lg.animate([{ scale: '.4', opacity: 0 }, { scale: '1.08', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 360, easing: E }); }
-        else lg.animate([{ scale: '1', opacity: 1 }, { scale: '1.08', opacity: 1, offset: .3 }, { scale: '.4', opacity: 0 }], { duration: 280, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }).onfinish = () => { if (!lay.logo.show) lg.hidden = true; lg.getAnimations().forEach((a) => a.cancel()); };
+        if (show.checked) { lg.hidden = false; lg.animate([{ scale: '.6', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 360, easing: E }); }
+        else lg.animate([{ scale: '1', opacity: 1 }, { scale: '.6', opacity: 0 }], { duration: 280, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }).onfinish = () => { if (!lay.logo.show) lg.hidden = true; lg.getAnimations().forEach((a) => a.cancel()); };
       } else if (lg) lg.hidden = !show.checked;
       vis($('[data-logosizerow]', f), show.checked);
       saveLayout();
@@ -1210,11 +1217,11 @@
         pal.hidden = false;
         const h = pal.scrollHeight;
         palAnim = pal.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 260, easing: PAL_EASE });
-        sws.forEach((sw, i) => { sw._a = sw.animate([{ scale: '.4', opacity: 0 }, { scale: '1.08', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 320, delay: 30 * i, easing: PAL_EASE, fill: 'backwards' }); });
+        sws.forEach((sw, i) => { sw._a = sw.animate([{ scale: '.6', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 320, delay: 30 * i, easing: PAL_EASE, fill: 'backwards' }); });
       } else {
         pal._closing = true;
         const h = pal.offsetHeight, n = sws.length;
-        sws.forEach((sw, i) => { sw._a = sw.animate([{ scale: '1', opacity: 1 }, { scale: '1.08', opacity: 1, offset: .3 }, { scale: '.4', opacity: 0 }], { duration: 240, delay: 26 * (n - 1 - i), easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }); });
+        sws.forEach((sw, i) => { sw._a = sw.animate([{ scale: '1', opacity: 1 }, { scale: '.6', opacity: 0 }], { duration: 240, delay: 26 * (n - 1 - i), easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }); });
         palAnim = pal.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 240, delay: 26 * (n - 1) + 120, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
         palAnim.onfinish = () => { pal.hidden = true; pal._closing = false; palAnim.cancel(); sws.forEach((sw) => sw._a?.cancel()); };
       }

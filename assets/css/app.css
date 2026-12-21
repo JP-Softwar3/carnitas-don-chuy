@@ -2018,3 +2018,15 @@ html, body { overscroll-behavior-y: none; }
 
 /* Ventanas: la hoja se mueve en su propia capa (más fluida) */
 .overlay .modal { will-change: transform; }
+/* Botones de los pasos: sin animar anchos (todo por transform) */
+.wz-btns .wz-back, .wz-btns [data-next] { transition: none !important; }
+.wz-btns.one .wz-back { display: none; }
+.wz-btns [data-next] { position: relative; isolation: isolate; overflow: hidden; background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+.wz-btns [data-next] .nbg { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--text); transform-origin: right center; box-shadow: 0 1px 2px rgba(0, 0, 0, .1), 0 8px 20px rgba(0, 0, 0, .16); }
+.wz-btns [data-next]:disabled .nbg { background: #d4d4d8; box-shadow: none; }
+.wz-btns [data-next] .nl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.loc-map { min-height: 0; }
+.loc-map:not([hidden]) { min-height: 186px; background: var(--bg); border-radius: var(--r-sm); }
+.loc-map:not([hidden]) { min-height: 0; background: none; }
+.loc-ph { height: 180px; border-radius: var(--r-sm); background: var(--bg); }
+.wz-btns [data-next] .nbg { inset: -1px; }

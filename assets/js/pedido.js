@@ -295,14 +295,14 @@
     };
     if (appear) {
       slidePlus(() => { dec.hidden = false; qn.hidden = false; qn.textContent = q; });
-      if (!rm) [dec, qn].forEach((x, i) => x.animate([{ scale: '.4', opacity: 0 }, { scale: '1.1', opacity: 1, offset: .7 }, { scale: '1', opacity: 1 }], { duration: 300, delay: i * 40, easing: E, fill: 'backwards' }));
+      if (!rm) [dec, qn].forEach((x, i) => x.animate([{ scale: '.6', opacity: 0 }, { scale: '1', opacity: 1 }], { duration: 300, delay: i * 40, easing: E, fill: 'backwards' }));
     } else if (vanish) {
       if (rm) { dec.hidden = true; qn.hidden = true; return; }
-      const outs = [qn, dec].map((x, i) => x.animate([{ scale: '1', opacity: 1 }, { scale: '1.1', opacity: 1, offset: .3 }, { scale: '.4', opacity: 0 }], { duration: 220, delay: i * 40, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }));
+      const outs = [qn, dec].map((x, i) => x.animate([{ scale: '1', opacity: 1 }, { scale: '.6', opacity: 0 }], { duration: 220, delay: i * 40, easing: 'cubic-bezier(.4, 0, .8, .4)', fill: 'forwards' }));
       outs[1].onfinish = () => { if (row.classList.contains('on')) return; outs.forEach((a) => a.cancel()); slidePlus(() => { dec.hidden = true; qn.hidden = true; }); };
     } else {
       qn.textContent = q;
-      if (!rm) qn.animate([{ scale: '1.3' }, { scale: '1' }], { duration: 260, easing: 'cubic-bezier(.2, 0, .2, 1)' });
+      if (!rm) qn.animate([{ opacity: 0.35, transform: 'translate3d(0, -5px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)' });
     }
   }
   // ---------- Pedido en pasos ----------
@@ -373,15 +373,30 @@
     const next = $('[data-next]');
     next.disabled = !okStep();
     const last = n === st.length - 1;
-    next.innerHTML = last ? `${icon('check')} Confirmar orden` : `Siguiente ${icon('chevron-right')}`;
-    $('.wz-btns').classList.toggle('one', n === 0);
+    const label = last ? `${icon('check')} Confirmar orden` : `Siguiente ${icon('chevron-right')}`;
+    const btns = $('.wz-btns'), one = n === 0;
+    // "Regresar" aparece/desaparece y "Siguiente" cambia de ancho sin recalcular la página en cada cuadro:
+    // el fondo negro crece/se encoge desde su orilla derecha y el texto se desliza a su lugar (FLIP)
+    const a = next.getBoundingClientRect();
+    if (next.dataset.label !== label) { next.innerHTML = `<span class="nbg" aria-hidden="true"></span><span class="nl">${label}</span>`; next.dataset.label = label; }
+    if (btns.classList.contains('one') !== one) {
+      const back = $('.wz-back');
+      btns.classList.toggle('one', one);
+      const b = next.getBoundingClientRect();
+      if (!UI.reduceMotion && a.width && Math.abs(a.width - b.width) > 1) {
+        const E = 'cubic-bezier(.2, 0, .2, 1)', D = 300;
+        $('.nbg', next).animate([{ transform: `scaleX(${a.width / b.width})` }, { transform: 'none' }], { duration: D, easing: E });
+        $('.nl', next).animate([{ transform: `translate3d(${(a.left + a.width / 2) - (b.left + b.width / 2)}px, 0, 0)` }, { transform: 'none' }], { duration: D, easing: E });
+        if (!one) back.animate([{ opacity: 0, transform: 'translate3d(-12px, 0, 0)' }, { opacity: 1, transform: 'none' }], { duration: D, delay: 60, easing: E, fill: 'backwards' });
+      }
+    }
     // El total, afuera del botón (con envío sumado si ya tiene precio)
     const f = fee(), tot = $('[data-tot]');
     UI.showIf(tot, count() > 0);
     $('[data-totl]').textContent = od.kind === 'domicilio' && n > 1 ? 'Total' : 'Tu pedido';
     const txt = money(subtotal() + (n > 1 ? f || 0 : 0)) + (n > 1 && od.kind === 'domicilio' && f === null ? ' + envío' : '');
     const tv = $('[data-totv]');
-    if (tv.textContent !== txt) { tv.textContent = txt; if (!UI.reduceMotion) tv.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, 0, .2, 1)' }); }
+    if (tv.textContent !== txt) { tv.textContent = txt; if (!UI.reduceMotion) tv.animate([{ opacity: 0.35, transform: 'translate3d(0, -5px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, 0, .2, 1)' }); }
   }
   function goStep(n) {
     const dir = n > od.step ? 1 : -1;
@@ -719,7 +734,8 @@
         $('[data-loclbl]').textContent = 'Ubicación agregada';
         // Se ve en el mapa al momento y se guarda en este teléfono
         const mp = $('[data-locmap]');
-        if (mp) { $('iframe', mp)?.remove(); mp.insertAdjacentHTML('afterbegin', locFrame(od.location)); UI.show(mp); }
+        // El espacio del mapa se abre con su tamaño exacto y el mapa entra después, sin mover nada
+        if (mp) { $('iframe, .loc-ph', mp)?.remove(); mp.insertAdjacentHTML('afterbegin', '<div class="loc-ph"></div>'); UI.show(mp); setTimeout(() => { const ph = $('.loc-ph', mp); if (ph && od?.location) ph.outerHTML = locFrame(od.location); }, 340); }
         me.location = od.location;
         saveJSON(STORE_ME, me);
         remember();

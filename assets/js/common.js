@@ -589,7 +589,17 @@
   const FX_OUT = 'cubic-bezier(.2, .8, .2, 1)', FX_IN = 'cubic-bezier(.4, 0, .2, 1)';
   const fkey = (el) => el.dataset?.oid || el.dataset?.cid || el.dataset?.pid || el.dataset?.fk || null;
   /** Mide, cambia y desliza a los hermanos desde donde estaban hasta donde quedaron. */
+  // Si lo que cambia está dentro de una hoja que sube desde abajo, la hoja también se acomoda suave
+  function flipSheet(el, mutate) {
+    const sheet = el?.closest?.('.overlay .modal');
+    if (!sheet || reduceMotion) { mutate(); return; }
+    const a = sheet.getBoundingClientRect().top;
+    mutate();
+    const d = a - sheet.getBoundingClientRect().top;
+    if (Math.abs(d) > .5) sheet.animate([{ transform: `translate3d(0, ${d}px, 0)` }, { transform: 'none' }], { duration: 300, easing: FX_OUT, composite: 'add' });
+  }
   function flipKids(parent, mutate, skip = null) {
+    if (parent?.closest?.('.overlay .modal') && !parent._inSheet) { parent._inSheet = true; try { return flipSheet(parent, () => flipKids(parent, mutate, skip)); } finally { parent._inSheet = false; } }
     if (!parent || reduceMotion) { mutate(); return; }
     const byEl = new Map(), byKey = new Map();
     [...parent.children].forEach((c) => {
