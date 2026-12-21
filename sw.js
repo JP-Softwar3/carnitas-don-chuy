@@ -1,7 +1,7 @@
 /* Service worker de Carnitas Don Chuy: permite instalar la página como app (iPhone y Android)
    y abrirla sin conexión con lo último que se vio. Los datos (/api/) siempre
    se piden en vivo. */
-const CACHE = 'donchuy-v2';
+const CACHE = 'donchuy-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -28,6 +28,17 @@ self.addEventListener('fetch', (e) => {
     })());
     return;
   }
+  // La letra (Google Fonts) casi nunca cambia: sale de lo guardado y se revisa en segundo plano
+  if (u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com') {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      const hit = await c.match(r);
+      const net = fetch(r).then((res) => { if (res.ok || res.type === 'opaque') c.put(r, res.clone()).catch(() => {}); return res; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
+    })());
+    return;
+  }
   if (u.origin !== location.origin || u.pathname.includes('/api/')) return;
   // Archivos con versión (?v=…) nunca cambian: salen de lo guardado al instante
   if (/[?&]v=\d+/.test(u.search)) {
@@ -40,27 +51,29 @@ self.addEventListener('fetch', (e) => {
     })());
     return;
   }
-  // Lo demás (las páginas): primero la red para ver siempre lo más nuevo; sin conexión o si la red
-  // tarda más de 4 s (datos móviles lentos), lo guardado
+  // Las páginas (inicio y panel): salen al instante de lo guardado y se actualizan en segundo plano
+  // (la próxima vez que se abran ya traen lo nuevo). La primera vez o sin copia, de la red.
   e.respondWith((async () => {
-    // La copia se actualiza en cuanto llegue la red, aunque ya se haya mostrado la guardada
-    const net = fetch(r).then((res) => {
-      if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(r, copy)).catch(() => {}); }
+    const c = await caches.open(CACHE);
+    const key = r.mode === 'navigate' ? new Request(u.origin + u.pathname) : r;
+    const hit = await c.match(key, { ignoreSearch: true });
+    const net = fetch(r).then(async (res) => {
+      if (res.ok && res.type === 'basic') {
+        // Si llegó una versión nueva de la página, se guarda y se avisa (la página decide si se actualiza ya)
+        const fresh = await res.clone().text();
+        const old = hit ? await hit.clone().text() : null;
+        await c.put(key, res.clone()).catch(() => {});
+        if (old !== null && old !== fresh) {
+          const list = await self.clients.matchAll({ type: 'window' });
+          list.forEach((cl) => cl.postMessage({ type: 'page-updated' }));
+        }
+      }
       return res;
     });
-    e.waitUntil(net.catch(() => {}));
-    try {
-      return await Promise.race([net, new Promise((_, rej) => setTimeout(async () => {
-        if (await caches.match(r, { ignoreSearch: r.mode === 'navigate' })) rej(new Error('lenta')); // hay copia: no se espera más
-      }, 4000))]);
-    } catch (err) {
-      const hit = await caches.match(r, { ignoreSearch: r.mode === 'navigate' });
-      if (hit) return hit;
-      throw err;
-    }
+    if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+    return net;
   })());
 });
-
 // Aviso que manda el servidor (cita nueva, cambiada o cancelada), aunque la app esté cerrada
 self.addEventListener('push', (e) => {
   let d = {};

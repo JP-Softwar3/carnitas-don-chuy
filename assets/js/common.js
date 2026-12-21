@@ -258,9 +258,12 @@
     el.classList.add('leaving');
     el.setAttribute('aria-hidden', 'true');
     el.inert = true;
+    // Lo que va pegado abajo (barra de Ordenar) se queda exactamente donde se ve mientras la pantalla sale
+    const pins = [...el.querySelectorAll('.cbar')].map((b) => [b, b.getBoundingClientRect()]);
     if (abs) Object.assign(el.style, { position: 'absolute', top: `${el.offsetTop - (el.offsetParent?.scrollTop || 0)}px`, left: `${el.offsetLeft}px`, width: `${r.width}px`, margin: 0 });
     else Object.assign(el.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, margin: 0 });
     el.style.pointerEvents = 'none';
+    pins.forEach(([b, br]) => Object.assign(b.style, { position: 'absolute', top: `${br.top - r.top}px`, left: `${br.left - r.left}px`, width: `${br.width}px`, bottom: 'auto', margin: '0' }));
     el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate3d(${-dir * 28}px, 0, 0)`, opacity: 0 }], { duration: OUT_MS, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
       .onfinish = () => { el.classList.remove('leaving'); el.removeAttribute('aria-hidden'); el.inert = false; el.setAttribute('style', prev); el.getAnimations().forEach((a) => a.cancel()); done?.(); };
   }
@@ -435,6 +438,14 @@
   const swUrl = document.querySelector('meta[name="sw"]')?.content;
   if (swUrl && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     const reg = () => navigator.serviceWorker.register(swUrl).catch(() => { /* sin app instalable */ });
+    // La página salió de lo guardado y hay una versión nueva: si aún no se ha tocado nada, se actualiza ya
+    const t0 = performance.now();
+    let touched = false;
+    ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => { touched = true; }, { once: true, passive: true }));
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data?.type !== 'page-updated') return;
+      if (!touched && performance.now() - t0 < 6000) location.reload();
+    });
     // Si la página ya terminó de cargar (este archivo llegó después), se registra de una vez
     if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
   }
@@ -706,22 +717,21 @@
     const top = () => (s.scroller === document.scrollingElement ? scrollY : s.scroller.scrollTop);
     const max = () => s.scroller.scrollHeight - (s.scroller === document.scrollingElement ? innerHeight : s.scroller.clientHeight);
     /**
-     * Regreso con física de resorte (amortiguado crítico: llega suave y sin rebotar). Conserva la
-     * velocidad con la que se soltó el dedo y se calcula a 120 cuadros por segundo para pantallas de 120 Hz.
+     * Regreso como en iPhone: resorte con amortiguación crítica (dampingRatio = 1, response = 0.4 s,
+     * igual que el regreso de UIScrollView), resuelto con su fórmula exacta
+     *   x(t) = (x0 + (v0 + ω·x0)·t) · e^(−ω·t),   ω = 2π / response
+     * que nunca se pasa de su lugar. Se muestrea a 120 cuadros por segundo (pantallas de 120 Hz)
+     * y arranca con la velocidad que llevaba el dedo, así no hay corte al soltar.
      */
-    function springKeys(from, v0) {
-      const k = 210, c = 2 * Math.sqrt(k) * 1.04, dt = 1 / 120; // rigidez y amortiguación (un poco sobre crítico: cero rebote)
-      let x = from, v = v0, t = 0;
-      const pts = [x];
-      while (t < 1.2 && (Math.abs(x) > 0.25 || Math.abs(v) > 6)) {
-        const a = -k * x - c * v;
-        v += a * dt; x += v * dt; t += dt;
-        pts.push(x);
-      }
+    const RESPONSE = 0.4, W = (2 * Math.PI) / RESPONSE, HZ = 120;
+    function springKeys(x0, v0) {
+      const pos = (t) => (x0 + (v0 + W * x0) * t) * Math.exp(-W * t);
+      const pts = [];
+      let t = 0;
+      for (; t < 2; t += 1 / HZ) { const x = pos(t); pts.push(x); if (t > 0.05 && Math.abs(x) < 0.2) break; }
       pts.push(0);
-      return { pts, ms: Math.round((pts.length - 1) * dt * 1000) };
-    }
-    document.addEventListener('touchstart', (e) => {
+      return { pts, ms: Math.round((pts.length - 1) * (1000 / HZ)) };
+    }    document.addEventListener('touchstart', (e) => {
       if (reduceMotion || e.touches.length > 1) { s = null; return; }
       s = get(e.target);
       if (!s) return;
@@ -745,8 +755,8 @@
       if ((off >= 0 && dy < 0 && !atEnd) || (off <= 0 && dy > 0 && !atTop)) { paint(0); active = false; return; }
       e.preventDefault();
       paint(resist(dy, s.scroller === document.scrollingElement ? innerHeight : s.scroller.clientHeight));
-      track.push([performance.now(), off]);
-      if (track.length > 6) track.shift();
+      track.push([e.timeStamp, off]);
+      while (track.length > 2 && e.timeStamp - track[0][0] > 80) track.shift();
     }, { passive: false });
     const release = () => {
       if (!s) return;
@@ -755,8 +765,8 @@
       // Velocidad del estiramiento al soltar (px/s), para que el regreso continúe el movimiento del dedo
       let v0 = 0;
       if (track.length > 1) { const [t1, x1] = track[track.length - 1], [t0, x0] = track[0]; v0 = t1 > t0 ? ((x1 - x0) / (t1 - t0)) * 1000 : 0; }
-      v0 = Math.max(-2500, Math.min(2500, v0));
-      const from = off, { pts, ms } = springKeys(from, v0 * 0.6);
+      v0 = Math.max(-4000, Math.min(4000, v0));
+      const from = off, { pts, ms } = springKeys(from, v0);
       const frames = pts.map((x) => ({ transform: `translate3d(0, ${x.toFixed(2)}px, 0)` }));
       const followFrames = from < 0 ? frames : null;
       const target = s;

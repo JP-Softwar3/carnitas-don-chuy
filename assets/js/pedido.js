@@ -765,10 +765,29 @@
   // Al volver a la app (o cada minuto en el inicio) se revisa si el negocio cambió algo: portada, menú, horario
   document.addEventListener('visibilitychange', () => { if (!document.hidden) window.SB?.refresh?.(); });
   setInterval(() => { if (!document.hidden && (cur === 'home' || cur === 'menu')) window.SB?.refresh?.(); }, 60000);
+  // Datos nuevos del servidor: sólo se vuelve a dibujar si cambió algo que se ve, y en su lugar
+  // (sin animación y sin mover la pantalla); si nada cambió, no se toca
+  const viewSig = () => JSON.stringify([S, P.map((p) => [p.id, p.name, p.price, p.unit, p.photo, p.category, p.available, p.description]), W, shopState().text]);
+  let lastSig = viewSig();
   window.addEventListener('sb:boot', (e) => {
     applyBoot(e.detail);
-    if (cur === 'home' || cur === 'menu') go(cur, { push: false, instant: true });
-    else if (cur === 'order' && stepName() === 'menu') renderStep(0);
+    prefetchPhotos();
+    const sig = viewSig();
+    if (sig === lastSig) return;
+    lastSig = sig;
+    if (cur === 'home' || cur === 'menu') {
+      const y = scrollY;
+      go(cur, { push: false, instant: true });
+      scrollTo(0, y);
+    } else if (cur === 'order' && stepName() === 'menu') renderStep(0);
     syncFab();
   });
+  // Las fotos del menú y de las categorías se guardan en el teléfono antes de abrir el menú
+  function prefetchPhotos() {
+    const urls = new Set([S.hero_image, ...P.map((p) => p.photo), ...Object.values(secPhotos())].filter(Boolean));
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 600));
+    idle(() => urls.forEach((u) => { const i = new Image(); i.decoding = 'async'; i.src = u; }));
+  }
+  prefetchPhotos();
+
 })();
